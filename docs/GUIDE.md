@@ -197,9 +197,9 @@ English and Roman Urdu words both work (`today`/`aaj`, `tomorrow`/`kal`,
 
 | Where | Keys |
 |---|---|
-| Everywhere | `1`–`4` or `Tab` switch tab (`Ctrl+1`–`4` on Tasks), `n` new, `Enter`/`e` edit, `/` search, `d` then `y` delete, `Esc` back |
+| Everywhere | `1`–`4` or `Tab` switch tab, `n` new, `Enter`/`e` edit, `/` search, `d` then `y` delete, `Esc` back |
 | While editing | `Enter` or `Ctrl+Enter` save, `Esc` cancel, `Ctrl+V` paste image, `Ctrl+Shift+I` add image |
-| Tasks | `Space` done, `t` quick add, `1`–`4` priority |
+| Tasks | `Space` done, `t` quick add, `Ctrl+1`–`4` priority |
 | Habits and goals | `Space` tick, `←` `→` choose sub-task or progress, `r` tick with a note, `f` focus timer, `p` pause or resume |
 | Notes | `Ctrl+S` save, `Ctrl+E` preview / editor, `p` pin, `Ctrl+H` show hidden, `Ctrl+Y` copy, `Ctrl+R` record voice, `Ctrl+Shift+A` add audio |
 

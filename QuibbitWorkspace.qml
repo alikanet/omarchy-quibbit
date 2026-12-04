@@ -6,6 +6,7 @@ import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
 import "NewItem.js" as NewItem
+import "WorkspaceKeys.js" as WorkspaceKeys
 
 // Full-screen Omawrite-style workspace for Quibbit (Notes, Tasks, Habits, Goals).
 // Inspired by the user's attached minimalist monospace layouts and themed via
@@ -872,16 +873,20 @@ OverlayWindow {
 
       if (QuibbitStore.notePageOpen || ws.taskEditorOpen || ws.habitEditorOpen || ws.goalEditorOpen || ws.habitReasonPrompt) return
 
-      // Tab switching: Ctrl+1..4 or 1..4 or Tab
+      // Tab switching: 1..4 or Tab. Ctrl+1..4 sets priority on Tasks
+      // (WorkspaceKeys.js).
       var ctrl = !!(event.modifiers & Qt.ControlModifier)
       if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
         ws.cycleTab((event.modifiers & Qt.ShiftModifier) || event.key === Qt.Key_Backtab ? -1 : 1)
         event.accepted = true; return
       }
-      if (event.key === Qt.Key_1 && (ctrl || QuibbitStore.workspaceTab !== "tasks")) { ws.switchTab("notes"); event.accepted = true; return }
-      if (event.key === Qt.Key_2 && (ctrl || QuibbitStore.workspaceTab !== "tasks")) { ws.switchTab("tasks"); event.accepted = true; return }
-      if (event.key === Qt.Key_3 && (ctrl || QuibbitStore.workspaceTab !== "tasks")) { ws.switchTab("habits"); event.accepted = true; return }
-      if (event.key === Qt.Key_4 && (ctrl || QuibbitStore.workspaceTab !== "tasks")) { ws.switchTab("goals"); event.accepted = true; return }
+      var digit = event.key >= Qt.Key_1 && event.key <= Qt.Key_4 ? event.key - Qt.Key_0 : 0
+      var digitAction = WorkspaceKeys.digitAction(digit, ctrl, QuibbitStore.workspaceTab)
+      if (digitAction) {
+        if (digitAction.tab) ws.switchTab(digitAction.tab)
+        else if (ws.currentTask) QuibbitStore.saveTask(ws.currentTask.id, { priority: digitAction.priority })
+        event.accepted = true; return
+      }
 
       if (event.text === "/" || (ctrl && (event.key === Qt.Key_F))) {
         ws.focusSearchBox(); event.accepted = true; return
@@ -933,11 +938,6 @@ OverlayWindow {
         }
         if (ctrl && event.key === Qt.Key_Y && ws.currentNote) {
           Quickshell.execDetached(["wl-copy", String(ws.currentNote.content || "")])
-          event.accepted = true; return
-        }
-      } else if (QuibbitStore.workspaceTab === "tasks") {
-        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_4 && ws.currentTask) {
-          QuibbitStore.saveTask(ws.currentTask.id, { priority: event.key - Qt.Key_0 })
           event.accepted = true; return
         }
       } else if (QuibbitStore.workspaceTab === "habits" && ws.currentHabit) {
@@ -2907,7 +2907,7 @@ OverlayWindow {
               : "Enter open page · Ctrl+N new page · Ctrl+P pin · Ctrl+H private · Ctrl+Y copy · d del · / search · ? all keys"
           }
           if (QuibbitStore.workspaceTab === "tasks") {
-            return "Space toggle · Enter/e edit · t quick add · n new task · 1-4 priority · d del · / search · ? all keys"
+            return "Space toggle · Enter/e edit · t quick add · n new task · Ctrl+1-4 priority · d del · / search · ? all keys"
           }
           if (QuibbitStore.workspaceTab === "habits") {
             return "Space tick · ←/→ sub-task · r note · f focus · p pause · n new · e edit · d delete · ? all keys"

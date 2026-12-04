@@ -19,14 +19,14 @@ Flow {
     ["/", "Search"], ["t", "Quick task"], ["n", "New (this tab)"], ["f", "Full screen"],
     ["d then y", "Delete"], ["Esc", "Back / close"]] })
   readonly property var general: ({ title: "Full screen", keys: [
-    ["1 – 4, Tab", "Switch tab (Ctrl+1–4 on Tasks)"], ["↑ ↓ or j k", "Move"], ["n", "New"],
+    ["1 – 4, Tab", "Switch tab"], ["↑ ↓ or j k", "Move"], ["n", "New"],
     ["Enter or e", "Open / edit"], ["/", "Search"], ["d then y", "Delete"],
     ["Esc", "Back / close"], ["F11", "Close"]] })
   readonly property var editors: ({ title: "While editing", keys: [
     ["Enter", "Save"], ["Ctrl+Enter", "Save from any field"], ["Esc", "Cancel"], ["Ctrl+V", "Paste image"],
     ["Ctrl+Shift+I", "Add image"]] })
   readonly property var tasks: ({ title: "Tasks", keys: [
-    ["Space", "Done / not done"], ["t", "Quick add"], ["1 – 4", "Priority"]] })
+    ["Space", "Done / not done"], ["t", "Quick add"], ["Ctrl+1 – 4", "Priority"]] })
   readonly property var habits: ({ title: "Habits and goals", keys: [
     ["Space", "Tick (sub-tasks first)"], ["← →", "Choose sub-task / progress"], ["r", "Tick with a note"],
     ["f", "Focus timer"], ["p", "Pause / resume"]] })
