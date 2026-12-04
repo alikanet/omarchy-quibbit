@@ -54,10 +54,6 @@ Panel {
     return s.available === true && !s.installed && !s.dismissed
   }
   readonly property var takenShortcuts: QuibbitStore.asList(QuibbitStore.shortcutState.taken)
-  readonly property bool offerPhone: {
-    var st = QuibbitStore.bridgeStatus
-    return st.daemonRunning === true && !st.lastSyncAt && !!st.pairingCode && !QuibbitStore.phoneHintDismissed
-  }
 
   // ---- Theme ----
   readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
@@ -577,38 +573,6 @@ Panel {
           }
         }
 
-        // Until the first sync: how to connect the phone.
-        Column {
-          id: phoneCard
-          width: col.width
-          visible: !root.showHelp && root.offerPhone
-          spacing: Style.space(6)
-          Text {
-            textFormat: Text.PlainText
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: strings.t("setup.phone").arg(String(QuibbitStore.bridgeStatus.pairingCode || ""))
-              + (QuibbitStore.bridgeStatus.firewallBlocksLan ? "\n" + strings.t("setup.firewall") : "")
-            color: root.fg
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-          Flow {
-            width: parent.width
-            spacing: Style.space(8)
-            Button {
-              text: strings.t("setup.getApp")
-              bordered: true; foreground: root.fg; fontFamily: root.fontFamily; fontSize: Style.font.caption
-              onClicked: { root.close(); QuibbitStore.openPhoneApp() }
-            }
-            Button {
-              text: strings.t("setup.hide")
-              bordered: true; foreground: root.fg; fontFamily: root.fontFamily; fontSize: Style.font.caption
-              onClicked: QuibbitStore.phoneHintDismissed = true
-            }
-          }
-        }
-
         ShortcutSheet {
           width: col.width
           visible: root.showHelp
@@ -696,10 +660,9 @@ Panel {
         Flickable {
           visible: !root.showHelp
           width: col.width
-          // The setup cards take their room from the list, so the popup keeps its height.
+          // The setup card takes its room from the list, so the popup keeps its height.
           readonly property real room: Math.max(Style.space(86), Style.space(340)
-            - (shortcutCard.visible ? shortcutCard.height + col.spacing : 0)
-            - (phoneCard.visible ? phoneCard.height + col.spacing : 0))
+            - (shortcutCard.visible ? shortcutCard.height + col.spacing : 0))
           height: Math.min(room, Math.max(Style.space(42), rowsCol.implicitHeight))
           clip: true
           contentWidth: width

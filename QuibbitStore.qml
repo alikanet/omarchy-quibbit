@@ -272,9 +272,10 @@ Singleton {
     openProc.running = true
   }
 
-  // ---- First-run setup: shortcuts (only when asked) and the phone ----
+  // ---- First-run setup: shortcuts (only when asked) ----
+  // The phone pairing card is gone from this fork: the I Can app is Android
+  // only, and its Hide was never saved, so every reload brought it back.
   property var shortcutState: ({ available: false, installed: true, dismissed: false, taken: [], appUrl: "" })
-  property bool phoneHintDismissed: false
 
   function refreshShortcuts() {
     if (shortcutProc.running) return
@@ -290,9 +291,6 @@ Singleton {
     enqueue(shellCommand("shortcuts later --json"), "shortcuts")
   }
 
-  function openPhoneApp() {
-    if (shortcutState.appUrl) Quickshell.execDetached(["xdg-open", String(shortcutState.appUrl)])
-  }
 
   function refreshStatus() {
     if (statusProc.running) return
