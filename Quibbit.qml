@@ -809,6 +809,9 @@ Panel {
   // ---- IPC ----
   // Test hooks. The IPC handler below calls them on the copy a shortcut acts
   // on (hotkeyTarget), so they describe the popup that is actually on screen.
+  // The full screen view they describe is the one that opens, which can
+  // belong to another copy (QuibbitStore.activeWorkspaceView).
+  readonly property var shownWorkspace: QuibbitStore.activeWorkspaceView || workspace
 
   // For the mouse tests: screen centres of the visible items showing `label`.
   function locateForIpc(label) {
@@ -822,28 +825,30 @@ Panel {
       var kids = item.children || []
       for (var i = 0; i < kids.length; i++) walk(kids[i])
     }
-    walk(root.opened ? panel.loadedContent : workspace.contentRoot)
+    walk(root.opened ? panel.loadedContent : root.shownWorkspace.contentRoot)
     return JSON.stringify(out)
   }
 
   function debugStateForIpc() {
+    var ws = root.shownWorkspace
     return JSON.stringify({
       opened: root.opened,
       screenName: root.screenName,
       workspaceOpen: QuibbitStore.workspaceOpen,
+      workspaceViewsShown: QuibbitStore.workspaceViews.filter(function(v) { return v && v.shown }).length,
       tab: root.tab,
       workspaceTab: QuibbitStore.workspaceTab,
       notePageOpen: QuibbitStore.notePageOpen,
-      notePagePreview: workspace.notePagePreview,
+      notePagePreview: ws.notePagePreview,
       rowIndex: root.rowIndex,
-      wsNoteIndex: workspace.noteIndex,
-      wsTaskIndex: workspace.taskIndex,
-      wsHabitIndex: workspace.habitIndex,
-      wsGoalIndex: workspace.goalIndex,
-      wsStepIndex: workspace.stepIndex,
+      wsNoteIndex: ws.noteIndex,
+      wsTaskIndex: ws.taskIndex,
+      wsHabitIndex: ws.habitIndex,
+      wsGoalIndex: ws.goalIndex,
+      wsStepIndex: ws.stepIndex,
       notice: QuibbitStore.notice,
       popupHelp: root.showHelp,
-      wsHelp: workspace.showHelp,
+      wsHelp: ws.showHelp,
       visibleRowsCount: root.visibleRows.length,
       notesCount: QuibbitStore.notes.length,
       tasksCount: QuibbitStore.tasks.length,
@@ -851,11 +856,11 @@ Panel {
       goalsCount: QuibbitStore.goals.length,
       searchText: root.searchText,
       daemonRunning: QuibbitStore.bridgeStatus.daemonRunning === true,
-      taskEditorOpen: workspace.taskEditorOpen,
-      habitEditorOpen: workspace.habitEditorOpen,
-      goalEditorOpen: workspace.goalEditorOpen,
-      confirmKind: workspace.confirmKind,
-      focusHabitId: workspace.activeFocusHabitId,
+      taskEditorOpen: ws.taskEditorOpen,
+      habitEditorOpen: ws.habitEditorOpen,
+      goalEditorOpen: ws.goalEditorOpen,
+      confirmKind: ws.confirmKind,
+      focusHabitId: ws.activeFocusHabitId,
       recordState: QuibbitStore.recordState,
       mediaBusy: QuibbitStore.mediaBusy,
       mediaError: QuibbitStore.mediaError,

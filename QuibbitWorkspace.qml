@@ -14,7 +14,11 @@ import "WorkspaceKeys.js" as WorkspaceKeys
 OverlayWindow {
   id: ws
 
-  shown: QuibbitStore.workspaceOpen
+  // One view per monitor's copy of the widget, but only one opens: otherwise
+  // each opened on the focused monitor, stacked on the others.
+  shown: QuibbitStore.workspaceOpen && QuibbitStore.activeWorkspaceView === ws
+  Component.onCompleted: QuibbitStore.registerWorkspaceView(ws)
+  Component.onDestruction: QuibbitStore.unregisterWorkspaceView(ws)
   readonly property alias contentRoot: wsCatcher
   WlrLayershell.namespace: "omarchy-quibbit-workspace"
 

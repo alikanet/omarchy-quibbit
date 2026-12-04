@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "WorkspaceViews.js" as WorkspaceViews
 
 // Shared singleton store & CLI bridge for both the bar quick-popup (Quibbit.qml)
 // and the Omawrite-style fullscreen workspace (QuibbitWorkspace.qml).
@@ -53,10 +54,18 @@ Singleton {
   property bool notePageOpen: false       // distraction-free Omawrite page
   property string notePageId: ""          // "" => creating new note
   // A task, habit or goal form the popup asked the full screen view to open
-  // (openNewItem). Numbered, because every monitor's full screen copy takes
-  // each request once; see NewItem.pendingKind.
+  // (openNewItem). Numbered, because the view that takes it can change (see
+  // activeWorkspaceView) and each view takes a request once; see
+  // NewItem.pendingKind.
   property string newItemKind: ""
   property int newItemSerial: 0
+
+  // Every monitor's copy of the widget has a full screen view. Only one is
+  // shown; see WorkspaceViews.js.
+  property var workspaceViews: []
+  readonly property var activeWorkspaceView: WorkspaceViews.owner(workspaceViews)
+  function registerWorkspaceView(view) { workspaceViews = WorkspaceViews.add(workspaceViews, view) }
+  function unregisterWorkspaceView(view) { workspaceViews = WorkspaceViews.remove(workspaceViews, view) }
   property bool showPrivateNotes: false
   property string noteCategoryFilter: ""
 
