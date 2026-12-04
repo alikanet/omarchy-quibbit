@@ -205,7 +205,7 @@ def mouse_popup_suite():
     ipc("close")
     ipc("toggle", "today")
     time.sleep(1.2)
-    for number, tab in enumerate(["today", "tasks", "notes", "habits", "goals"], 1):
+    for number, tab in enumerate(["today", "tasks", "notes", "habits", "goals"]):
         type_(str(number), 0.5)
         check(f"popup key {number} opens {tab}", lambda: state()["tab"] == tab)
     type_("?", 0.8)
@@ -213,9 +213,9 @@ def mouse_popup_suite():
     shot("popup-keys")
     key("Escape")
     check("Esc closes only the shortcuts", lambda: state()["opened"] and not state()["popupHelp"])
-    type_("4", 0.8)
+    type_("3", 0.8)
     shot("popup-habits-final")
-    type_("1", 0.8)
+    type_("0", 0.8)
     shot("popup-today-final")
     open_ws("habits")
     type_("?", 0.8)

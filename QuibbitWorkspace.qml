@@ -381,7 +381,7 @@ OverlayWindow {
   }
 
   function cycleTab(dir) {
-    var tabs = ["notes", "tasks", "habits", "goals"]
+    var tabs = WorkspaceKeys.workspaceTabs
     var idx = tabs.indexOf(QuibbitStore.workspaceTab)
     switchTab(tabs[(idx + dir + tabs.length) % tabs.length])
   }
@@ -1012,8 +1012,9 @@ OverlayWindow {
 
         Repeater {
           model: [
-            { key: "notes", label: "1 Notes", count: ws.filteredNotes.length },
-            { key: "tasks", label: "2 Tasks", count: QuibbitStore.tasks.length },
+            // Same order and numbers as WorkspaceKeys.workspaceTabs.
+            { key: "tasks", label: "1 Tasks", count: QuibbitStore.tasks.length },
+            { key: "notes", label: "2 Notes", count: ws.filteredNotes.length },
             { key: "habits", label: "3 Habits", count: ws.filteredHabits.length },
             { key: "goals", label: "4 Goals", count: ws.filteredGoals.length }
           ]

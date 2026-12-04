@@ -8,6 +8,7 @@ import qs.Commons as Commons
 import "HotkeyRouting.js" as HotkeyRouting
 import "NewItem.js" as NewItem
 import "RowLabels.js" as RowLabels
+import "WorkspaceKeys.js" as WorkspaceKeys
 
 // Quibbit bar widget + quick popup (Screenshot 2 inspired) + host for the
 // Omawrite-style fullscreen workspace (QuibbitWorkspace.qml).
@@ -390,9 +391,11 @@ Panel {
       onTextKey: function(textKey, modifiers) {
         var ctrl = !!(modifiers & Qt.ControlModifier)
         if (textKey === "?") { root.showHelp = !root.showHelp; return }
-        if (textKey >= "1" && textKey <= "5" && textKey.length === 1) {
+        // 0 Today, then the same numbers as full screen (WorkspaceKeys.js).
+        var keyTab = WorkspaceKeys.popupTabForKey(textKey)
+        if (keyTab !== "") {
           root.showHelp = false
-          root.setTab(["today", "tasks", "notes", "habits", "goals"][Number(textKey) - 1])
+          root.setTab(keyTab)
           return
         }
         if (textKey === "a" && root.offerShortcuts) { QuibbitStore.addShortcuts(true); return }
@@ -520,7 +523,7 @@ Panel {
                 textFormat: Text.PlainText
                 anchors.left: parent.left; anchors.top: parent.top
                 anchors.leftMargin: Style.space(4); anchors.topMargin: Style.space(1)
-                text: parent.index + 1
+                text: WorkspaceKeys.popupTabs.indexOf(parent.modelData.k)
                 color: root.dim; font.family: root.fontFamily; font.pixelSize: Style.space(8)
               }
             }

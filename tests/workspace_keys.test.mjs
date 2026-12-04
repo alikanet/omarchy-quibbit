@@ -14,11 +14,31 @@ vm.runInNewContext(source.replace(/^\.pragma library\s*$/m, ""), lib)
 const plain = (o) => JSON.parse(JSON.stringify(o))
 
 test("1-4 switch tabs on every tab, Tasks included", () => {
-  for (const tab of ["notes", "tasks", "habits", "goals"]) {
-    assert.deepEqual(plain(lib.digitAction(1, false, tab)), { tab: "notes" })
-    assert.deepEqual(plain(lib.digitAction(2, false, tab)), { tab: "tasks" })
+  for (const tab of ["tasks", "notes", "habits", "goals"]) {
+    assert.deepEqual(plain(lib.digitAction(1, false, tab)), { tab: "tasks" })
+    assert.deepEqual(plain(lib.digitAction(2, false, tab)), { tab: "notes" })
     assert.deepEqual(plain(lib.digitAction(3, false, tab)), { tab: "habits" })
     assert.deepEqual(plain(lib.digitAction(4, false, tab)), { tab: "goals" })
+  }
+})
+
+test("in the popup 0 is Today and 1-4 are the other tabs", () => {
+  assert.equal(lib.popupTabForKey("0"), "today")
+  assert.equal(lib.popupTabForKey("1"), "tasks")
+  assert.equal(lib.popupTabForKey("2"), "notes")
+  assert.equal(lib.popupTabForKey("3"), "habits")
+  assert.equal(lib.popupTabForKey("4"), "goals")
+})
+
+test("other keys are not popup tab keys", () => {
+  for (const k of ["5", "9", "a", "", "10", undefined]) assert.equal(lib.popupTabForKey(k), "")
+})
+
+test("a tab has the same number in the popup and in full screen", () => {
+  for (const tab of ["tasks", "notes", "habits", "goals"]) {
+    const n = lib.popupTabs.indexOf(tab)
+    assert.deepEqual(plain(lib.digitAction(n, false, "goals")), { tab })
+    assert.equal(lib.workspaceTabs.indexOf(tab) + 1, n)
   }
 })
 
@@ -28,7 +48,8 @@ test("Ctrl+1-4 on Tasks sets the priority", () => {
 })
 
 test("Ctrl+1-4 elsewhere still switches tabs, as it always did", () => {
-  assert.deepEqual(plain(lib.digitAction(2, true, "notes")), { tab: "tasks" })
+  assert.deepEqual(plain(lib.digitAction(2, true, "notes")), { tab: "notes" })
+  assert.deepEqual(plain(lib.digitAction(1, true, "habits")), { tab: "tasks" })
   assert.deepEqual(plain(lib.digitAction(3, true, "goals")), { tab: "habits" })
 })
 

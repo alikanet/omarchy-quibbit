@@ -178,7 +178,7 @@ English and Roman Urdu words both work (`today`/`aaj`, `tomorrow`/`kal`,
 
 | Keys | Action |
 |---|---|
-| `1`–`5`, `←` `→` | Switch tab |
+| `0`–`4`, `←` `→` | Switch tab (`0` Today, then the same numbers as full screen) |
 | `↑` `↓` or `j` `k` | Move |
 | `Space` | Tick |
 | `Enter` | Open |
