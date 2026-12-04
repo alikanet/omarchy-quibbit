@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import "HotkeyRouting.js" as HotkeyRouting
 import "NewItem.js" as NewItem
+import "RowLabels.js" as RowLabels
 
 // Quibbit bar widget + quick popup (Screenshot 2 inspired) + host for the
 // Omawrite-style fullscreen workspace (QuibbitWorkspace.qml).
@@ -101,7 +102,7 @@ Panel {
         if (!QuibbitStore.showPrivateNotes && nt.isPrivate) continue
         var nTitle = QuibbitStore.noteTitle(nt)
         if (q !== "" && (nTitle + " " + String(nt.content || "")).toLowerCase().indexOf(q) === -1) continue
-        out.push({ kind: "note", item: nt, title: nTitle, done: false, rightText: nt.isPinned ? "󰐃" : String(nt.category || ""), priority: 4 })
+        out.push({ kind: "note", item: nt, title: nTitle, done: false, rightText: RowLabels.noteRight(nt), priority: 4 })
       }
     } else if (root.tab === "habits") {
       for (var p = 0; p < QuibbitStore.habits.length; p++) {
@@ -726,7 +727,8 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     // The other columns plus the gaps between them, so the row ends inside the border.
-                    width: Math.max(80, parent.width - Style.space(modelData.kind === "task" ? 24 + 6 + 44 + 108 + 4 * 8 : 24 + 44 + 108 + 3 * 8))
+                    width: Math.max(80, parent.width - categoryText.width
+                      - Style.space(modelData.kind === "task" ? 24 + 6 + 108 + 4 * 8 : 24 + 108 + 3 * 8))
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.title
                     color: modelData.done ? root.dim : root.fg
@@ -736,12 +738,15 @@ Panel {
                     elide: Text.ElideRight
                   }
 
+                  // The category (RowLabels.js): only as wide as it needs, up to a cap.
                   Text {
+                    id: categoryText
                     textFormat: Text.PlainText
-                    width: Style.space(44)
+                    width: Math.min(implicitWidth, Style.space(110))
                     anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignRight
-                    text: isStep ? "" : QuibbitStore.sourceOf(modelData.kind, modelData.item)
+                    elide: Text.ElideRight
+                    text: isStep ? "" : RowLabels.category(modelData.kind, modelData.item)
                     color: root.dim
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption

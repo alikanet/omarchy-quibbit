@@ -139,16 +139,13 @@ It, and the STUN servers (Google and Cloudflare by default, `stun_servers` in
 `~/.config/quibbit-bridge/config.json`), can see your IP address. Keep the
 pairing code secret: it is the only key.
 
-## See where each item came from
+## Categories beside each item
 
-Every note, task, habit and goal carries a label:
-
-- **Phone**: it was created on the phone.
-- **PC**: it was created on the computer.
-
-The label shows where the item was **created**. Editing it on the other device
-does not change the label. The computer always shows labels; the phone shows
-them once it is paired.
+In the bar popup, a task shows its categories and a note its category beside
+the title (a pinned note also shows a pin). In full screen, the grey line under
+a task, note or goal shows its category. This fork dropped the **PC** / **Phone** label
+that marked where an item was created, since it means nothing without the
+phone app.
 
 ## Daily use on the computer
 

@@ -834,19 +834,6 @@ Singleton {
     return t.trim()
   }
 
-  // The id tells where an item was made: this computer writes 12 hex characters
-  // (habits: ids from 5000 up); everything else came from the phone.
-  function sourceOf(kind, item) {
-    if (!item || item.id === undefined) return ""
-    var pc = kind === "habit" ? Number(item.id) >= 5000 : /^[0-9a-f]{12}$/.test(String(item.id))
-    return pc ? "PC" : "Phone"
-  }
-
-  function sourceTag(kind, item) {
-    var from = sourceOf(kind, item)
-    return from === "" ? "" : (from === "PC" ? "󰍹 " : "󰄜 ") + from
-  }
-
   function noteTitle(note) {
     if (!note) return ""
     var t = String(note.title || "").trim()

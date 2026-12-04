@@ -1348,7 +1348,7 @@ OverlayWindow {
                   Text {
                     textFormat: Text.PlainText
                     width: parent.width
-                    text: QuibbitStore.sourceTag("note", modelData)
+                    text: String(modelData.category || "")
                     color: ws.dim
                     font.family: ws.fontFamily
                     font.pixelSize: Style.font.caption
@@ -1809,7 +1809,7 @@ OverlayWindow {
                     font.pixelSize: Style.font.caption
                     elide: Text.ElideRight
                     text: {
-                      var parts = [QuibbitStore.sourceTag("task", modelData)]
+                      var parts = []
                       var cats = QuibbitStore.asList(modelData.categories)
                       if (cats.length > 0) parts.push(cats.join(", "))
                       if (modelData.repeat) parts.push("↻ " + modelData.repeat)
@@ -2342,8 +2342,7 @@ OverlayWindow {
                       Text {
                         textFormat: Text.PlainText
                         color: ws.dim; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
-                        text: QuibbitStore.sourceTag("habit", modelData)
-                          + " · " + (modelData.frequencyType || "daily")
+                        text: (modelData.frequencyType || "daily")
                           + " · " + (modelData.score || 1) + " pts"
                           + (modelData.habitType === "focus" ? (" · Focus " + (modelData.focusTargetMinutes || 30) + "m") : "")
                           + (modelData.pausedToday ? " · PAUSED" : "")
@@ -2656,7 +2655,7 @@ OverlayWindow {
                 Text {
                   textFormat: Text.PlainText
                   color: ws.dim; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
-                  text: QuibbitStore.sourceTag("goal", modelData) + " · " + String(modelData.category || "Personal")
+                  text: String(modelData.category || "Personal")
                     + " · Due " + String(modelData.deadline || "").slice(0, 10)
                     + ((modelData.linkedNoteIds && modelData.linkedNoteIds.length) ? (" · " + modelData.linkedNoteIds.length + " notes") : "")
                     + ((modelData.linkedTaskCount || 0) > 0 ? (" · " + modelData.linkedTaskDoneCount + "/" + modelData.linkedTaskCount + " tasks") : " · no tasks linked (e to add)")
