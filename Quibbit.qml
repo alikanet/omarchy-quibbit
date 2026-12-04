@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Hyprland
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "HotkeyRouting.js" as HotkeyRouting
 
 // Quibbit bar widget + quick popup (Screenshot 2 inspired) + host for the
 // Omawrite-style fullscreen workspace (QuibbitWorkspace.qml).
@@ -219,6 +221,25 @@ Panel {
     else if (k === "note") QuibbitStore.deleteNote(id)
     else if (k === "habit") QuibbitStore.deleteHabit(id)
     else if (k === "goal") QuibbitStore.deleteGoal(id)
+  }
+
+  // The monitor this copy's bar is on. The bar builds a copy of this widget
+  // per monitor; see hotkeyTarget().
+  readonly property string screenName: {
+    var window = root.QsWindow.window
+    return window && window.screen ? String(window.screen.name || "") : ""
+  }
+
+  // The copy a shortcut acts on: the one with its popup open, else the one on
+  // the focused monitor. Every copy registers the same IPC target and only the
+  // first to register is ever called, so without this the popup always opened
+  // on that copy's monitor. The rule lives in HotkeyRouting.js.
+  function hotkeyTarget() {
+    var copies = root.bar && typeof root.bar.moduleWidgets === "function"
+      ? root.bar.moduleWidgets(root.moduleName) : []
+    copies = copies.filter(function(c) { return c && typeof c.toggleFromIpc === "function" })
+    var focused = Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name || "") : ""
+    return HotkeyRouting.pick(copies, focused) || root
   }
 
   function toggleFromIpc(tabName) {
@@ -816,67 +837,75 @@ Panel {
   QuibbitWorkspace { id: workspace }
 
   // ---- IPC ----
+  // Test hooks. The IPC handler below calls them on the copy a shortcut acts
+  // on (hotkeyTarget), so they describe the popup that is actually on screen.
+
+  // For the mouse tests: screen centres of the visible items showing `label`.
+  function locateForIpc(label) {
+    var out = []
+    function walk(item) {
+      if (!item || !item.visible) return
+      if (item.width > 0 && item.height > 0 && (String(item.text) === label || String(item.placeholderText) === label || String(item.iconText) === label)) {
+        var p = item.mapToItem(null, item.width / 2, item.height / 2)
+        out.push({ x: Math.round(p.x), y: Math.round(p.y), w: Math.round(item.width) })
+      }
+      var kids = item.children || []
+      for (var i = 0; i < kids.length; i++) walk(kids[i])
+    }
+    walk(root.opened ? panel.loadedContent : workspace.contentRoot)
+    return JSON.stringify(out)
+  }
+
+  function debugStateForIpc() {
+    return JSON.stringify({
+      opened: root.opened,
+      screenName: root.screenName,
+      workspaceOpen: QuibbitStore.workspaceOpen,
+      tab: root.tab,
+      workspaceTab: QuibbitStore.workspaceTab,
+      notePageOpen: QuibbitStore.notePageOpen,
+      notePagePreview: workspace.notePagePreview,
+      rowIndex: root.rowIndex,
+      wsNoteIndex: workspace.noteIndex,
+      wsTaskIndex: workspace.taskIndex,
+      wsHabitIndex: workspace.habitIndex,
+      wsGoalIndex: workspace.goalIndex,
+      wsStepIndex: workspace.stepIndex,
+      notice: QuibbitStore.notice,
+      popupHelp: root.showHelp,
+      wsHelp: workspace.showHelp,
+      visibleRowsCount: root.visibleRows.length,
+      notesCount: QuibbitStore.notes.length,
+      tasksCount: QuibbitStore.tasks.length,
+      habitsCount: QuibbitStore.habits.length,
+      goalsCount: QuibbitStore.goals.length,
+      searchText: root.searchText,
+      daemonRunning: QuibbitStore.bridgeStatus.daemonRunning === true,
+      taskEditorOpen: workspace.taskEditorOpen,
+      habitEditorOpen: workspace.habitEditorOpen,
+      goalEditorOpen: workspace.goalEditorOpen,
+      confirmKind: workspace.confirmKind,
+      focusHabitId: workspace.activeFocusHabitId,
+      recordState: QuibbitStore.recordState,
+      mediaBusy: QuibbitStore.mediaBusy,
+      mediaError: QuibbitStore.mediaError,
+      actionError: QuibbitStore.actionError
+    })
+  }
+
   ShellIpc {
     enabled: root.ipcTarget !== ""
     target: root.ipcTarget
 
-    function open(): void { root.open() }
-    function close(): void { root.close() }
-    function show(): void { root.open() }
-    function hide(): void { root.close() }
-    function toggle(tab: string): void { root.toggleFromIpc(tab) }
-    function workspace(tab: string): void { root.workspaceFromIpc(tab) }
+    function open(): void { root.hotkeyTarget().open() }
+    function close(): void { root.hotkeyTarget().close() }
+    function show(): void { root.hotkeyTarget().open() }
+    function hide(): void { root.hotkeyTarget().close() }
+    function toggle(tab: string): void { root.hotkeyTarget().toggleFromIpc(tab) }
+    function workspace(tab: string): void { root.hotkeyTarget().workspaceFromIpc(tab) }
     function closeWorkspace(): void { QuibbitStore.closeWorkspace() }
     function sync(): void { QuibbitStore.syncNow() }
-    // For the mouse tests: screen centres of the visible items showing `label`.
-    function locate(label: string): string {
-      var out = []
-      function walk(item) {
-        if (!item || !item.visible) return
-        if (item.width > 0 && item.height > 0 && (String(item.text) === label || String(item.placeholderText) === label || String(item.iconText) === label)) {
-          var p = item.mapToItem(null, item.width / 2, item.height / 2)
-          out.push({ x: Math.round(p.x), y: Math.round(p.y), w: Math.round(item.width) })
-        }
-        var kids = item.children || []
-        for (var i = 0; i < kids.length; i++) walk(kids[i])
-      }
-      walk(root.opened ? panel.loadedContent : workspace.contentRoot)
-      return JSON.stringify(out)
-    }
-    function debugState(): string {
-      return JSON.stringify({
-        opened: root.opened,
-        workspaceOpen: QuibbitStore.workspaceOpen,
-        tab: root.tab,
-        workspaceTab: QuibbitStore.workspaceTab,
-        notePageOpen: QuibbitStore.notePageOpen,
-        notePagePreview: workspace.notePagePreview,
-        rowIndex: root.rowIndex,
-        wsNoteIndex: workspace.noteIndex,
-        wsTaskIndex: workspace.taskIndex,
-        wsHabitIndex: workspace.habitIndex,
-        wsGoalIndex: workspace.goalIndex,
-        wsStepIndex: workspace.stepIndex,
-        notice: QuibbitStore.notice,
-        popupHelp: root.showHelp,
-        wsHelp: workspace.showHelp,
-        visibleRowsCount: root.visibleRows.length,
-        notesCount: QuibbitStore.notes.length,
-        tasksCount: QuibbitStore.tasks.length,
-        habitsCount: QuibbitStore.habits.length,
-        goalsCount: QuibbitStore.goals.length,
-        searchText: root.searchText,
-        daemonRunning: QuibbitStore.bridgeStatus.daemonRunning === true,
-        taskEditorOpen: workspace.taskEditorOpen,
-        habitEditorOpen: workspace.habitEditorOpen,
-        goalEditorOpen: workspace.goalEditorOpen,
-        confirmKind: workspace.confirmKind,
-        focusHabitId: workspace.activeFocusHabitId,
-        recordState: QuibbitStore.recordState,
-        mediaBusy: QuibbitStore.mediaBusy,
-        mediaError: QuibbitStore.mediaError,
-        actionError: QuibbitStore.actionError
-      })
-    }
+    function locate(label: string): string { return root.hotkeyTarget().locateForIpc(label) }
+    function debugState(): string { return root.hotkeyTarget().debugStateForIpc() }
   }
 }
