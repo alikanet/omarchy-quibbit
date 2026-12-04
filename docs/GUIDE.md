@@ -187,7 +187,8 @@ English and Roman Urdu words both work (`today`/`aaj`, `tomorrow`/`kal`,
 | `Enter` | Open |
 | `/` | Search |
 | `a` / `s` | First run: add shortcuts / not now |
-| `t` / `n` | New task / new note |
+| `t` | Quick task, typed in the popup |
+| `n` | New note, task, habit or goal, matching the tab (a task on Today), in full screen |
 | `f` | Full screen |
 | `d` then `y` | Delete |
 | `Esc` | Back or close |

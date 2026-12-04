@@ -52,6 +52,11 @@ Singleton {
   property string workspaceTab: "notes"   // notes | tasks | habits | goals
   property bool notePageOpen: false       // distraction-free Omawrite page
   property string notePageId: ""          // "" => creating new note
+  // A task, habit or goal form the popup asked the full screen view to open
+  // (openNewItem). Numbered, because every monitor's full screen copy takes
+  // each request once; see NewItem.pendingKind.
+  property string newItemKind: ""
+  property int newItemSerial: 0
   property bool showPrivateNotes: false
   property string noteCategoryFilter: ""
 
@@ -106,6 +111,7 @@ Singleton {
   }
 
   function openWorkspace(tabName, openNewNotePage) {
+    newItemKind = ""
     var t = String(tabName || "notes").toLowerCase()
     if (t === "newnote") {
       workspaceTab = "notes"
@@ -124,9 +130,27 @@ Singleton {
     if (recordState !== "idle") cancelRecording()
     workspaceOpen = false
     notePageOpen = false
+    newItemKind = ""
+  }
+
+  // Opens the full screen view on the tab for `kind` with its "new" form up,
+  // the same as pressing n there. A note has its own page instead of a form.
+  function openNewItem(kind) {
+    var k = String(kind || "")
+    if (k !== "tasks" && k !== "habits" && k !== "goals") {
+      openNewNotePage()
+      return
+    }
+    workspaceTab = k
+    notePageOpen = false
+    workspaceOpen = true
+    newItemKind = k
+    newItemSerial++
+    refreshAll()
   }
 
   function openNewNotePage() {
+    newItemKind = ""
     workspaceTab = "notes"
     notePageId = ""
     notePageOpen = true
@@ -134,6 +158,7 @@ Singleton {
   }
 
   function openNotePage(id) {
+    newItemKind = ""
     workspaceTab = "notes"
     notePageId = String(id || "")
     notePageOpen = true

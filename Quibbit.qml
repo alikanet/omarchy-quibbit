@@ -6,6 +6,7 @@ import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
 import "HotkeyRouting.js" as HotkeyRouting
+import "NewItem.js" as NewItem
 
 // Quibbit bar widget + quick popup (Screenshot 2 inspired) + host for the
 // Omawrite-style fullscreen workspace (QuibbitWorkspace.qml).
@@ -206,6 +207,13 @@ Panel {
     QuibbitStore.openWorkspace(t, false)
   }
 
+  // n: a new item of the tab you are on, in the full screen view (a task on
+  // Today). See NewItem.js.
+  function createNew() {
+    root.close()
+    QuibbitStore.openNewItem(NewItem.kindForTab(root.tab))
+  }
+
   function requestDeleteRow() {
     var row = root.visibleRows[root.rowIndex]
     if (!row || row.kind === "step") return
@@ -398,8 +406,7 @@ Panel {
           return
         }
         if (textKey === "n") {
-          root.close()
-          QuibbitStore.openNewNotePage()
+          root.createNew()
           return
         }
         if (textKey === "t") {
@@ -460,13 +467,13 @@ Panel {
             }
 
             Button {
-              text: "New note (n)"
+              text: NewItem.buttonLabel(root.tab)
               bordered: true
               foreground: root.fg
               fontFamily: root.fontFamily
               fontSize: Style.font.caption
               horizontalPadding: Style.spacing.xs
-              onClicked: { root.close(); QuibbitStore.openNewNotePage() }
+              onClicked: root.createNew()
             }
 
             Button {

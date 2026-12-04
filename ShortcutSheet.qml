@@ -16,7 +16,7 @@ Flow {
     ["Super+Alt+H", "Habits"], ["Super+Alt+O", "Goals"]] })
   readonly property var popup: ({ title: "In this popup", keys: [
     ["1 – 5, ← →", "Switch tab"], ["↑ ↓ or j k", "Move"], ["Space", "Tick"], ["Enter", "Open"],
-    ["/", "Search"], ["t", "New task"], ["n", "New note"], ["f", "Full screen"],
+    ["/", "Search"], ["t", "Quick task"], ["n", "New (this tab)"], ["f", "Full screen"],
     ["d then y", "Delete"], ["Esc", "Back / close"]] })
   readonly property var general: ({ title: "Full screen", keys: [
     ["1 – 4, Tab", "Switch tab (Ctrl+1–4 on Tasks)"], ["↑ ↓ or j k", "Move"], ["n", "New"],

@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "NewItem.js" as NewItem
 
 // Full-screen Omawrite-style workspace for Quibbit (Notes, Tasks, Habits, Goals).
 // Inspired by the user's attached minimalist monospace layouts and themed via
@@ -752,12 +753,31 @@ OverlayWindow {
     }
   }
 
+  // The last QuibbitStore.newItemSerial this copy acted on.
+  property int handledNewItemSerial: 0
+
+  // Opens the form the popup asked for with n (QuibbitStore.openNewItem).
+  // Only once the view is drawn: showing it closes every form, and drawing it
+  // moves the focus to the list, so a form opened any sooner is shut or loses
+  // its cursor. A form already open keeps what is typed in it rather than
+  // being replaced. True when a form was opened.
+  function takeNewItemRequest() {
+    var kind = NewItem.pendingKind(QuibbitStore.newItemKind, QuibbitStore.newItemSerial, ws.handledNewItemSerial)
+    ws.handledNewItemSerial = QuibbitStore.newItemSerial
+    if (ws.taskEditorOpen || ws.habitEditorOpen || ws.goalEditorOpen) return false
+    if (kind === "tasks") ws.openTaskEditor(null)
+    else if (kind === "habits") ws.openHabitEditor(null)
+    else if (kind === "goals") ws.openGoalEditor(null)
+    else return false
+    return true
+  }
+
   onContentRevealedChanged: {
     if (!contentRevealed) return
     if (QuibbitStore.notePageOpen) {
       if (QuibbitStore.notePageId === "") notePageTitleField.forceActiveFocus()
       else notePageBodyField.forceActiveFocus()
-    } else {
+    } else if (!ws.takeNewItemRequest()) {
       focusListKeys()
     }
   }
@@ -765,6 +785,8 @@ OverlayWindow {
   Connections {
     target: QuibbitStore
     function onStoreRefreshed() { ws.clampAll() }
+    // Asked while the view is already up: nothing redraws, so act now.
+    function onNewItemSerialChanged() { if (ws.contentRevealed) ws.takeNewItemRequest() }
     function onReminderPreviewChanged() {
       var save = ws.pendingSave
       ws.pendingSave = null
