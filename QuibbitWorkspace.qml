@@ -6,6 +6,7 @@ import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
 import "NewItem.js" as NewItem
+import "CategoryLists.js" as CategoryLists
 import "WorkspaceKeys.js" as WorkspaceKeys
 
 // Full-screen Omawrite-style workspace for Quibbit (Notes, Tasks, Habits, Goals).
@@ -333,7 +334,7 @@ OverlayWindow {
   readonly property bool anyModalOpen: confirmKind !== "" || taskEditorOpen || habitEditorOpen || goalEditorOpen || habitReasonPrompt || QuibbitStore.notePageOpen
   readonly property bool anyInputFocused: wsSearchField.activeFocus || quickAddField.activeFocus
     || notePageTitleField.activeFocus || notePageBodyField.activeFocus
-    || tdTitleField.activeFocus || tdDescField.activeFocus || tdCatsField.activeFocus || tdRemField.activeFocus || tdRepUntilField.activeFocus || tdCNameField.activeFocus || tdCPhoneField.activeFocus
+    || tdTitleField.activeFocus || tdDescField.activeFocus || tdRemField.activeFocus || tdRepUntilField.activeFocus || tdCNameField.activeFocus || tdCPhoneField.activeFocus
     || hdNameField.activeFocus || hdMonthField.activeFocus || hdRemField.activeFocus || hdSubsField.activeFocus || habitReasonField.activeFocus
     || gdTitleField.activeFocus || gdDescField.activeFocus || gdDeadField.activeFocus || gdNewTaskField.activeFocus || gdTaskFilter.activeFocus
 
@@ -537,7 +538,7 @@ OverlayWindow {
     tdTitle = task ? String(task.title || "") : ""
     tdDesc = task ? String(task.description || task.desc || "") : ""
     var cats = task ? QuibbitStore.asList(task.categories) : []
-    if (cats.length === 0) cats = ["Main tasks"]
+    if (cats.length === 0) cats = [QuibbitStore.taskCategories[0] || "Main tasks"]
     tdCats = cats.join(", ")
     tdPriority = task ? (Number(task.priority) || 4) : 4
     tdReminder = task ? String(task.reminderAt || "") : ""
@@ -552,7 +553,6 @@ OverlayWindow {
 
     tdTitleField.text = tdTitle
     tdDescField.text = tdDesc
-    tdCatsField.text = tdCats
     tdReminderStored = tdReminder
     tdRemField.text = QuibbitStore.dateTimeText(tdReminderStored)
     tdRepUntilField.text = tdRepeatUntil
@@ -1247,11 +1247,11 @@ OverlayWindow {
             anchors.fill: parent
             spacing: Style.space(6)
 
-            Row {
+            Flow {
               width: parent.width
               spacing: Style.space(6)
               Repeater {
-                model: ["", "General", "Work", "Personal", "Ideas"]
+                model: [""].concat(QuibbitStore.noteCategories)
                 delegate: Button {
                   required property string modelData
                   text: modelData === "" ? "All" : modelData
@@ -1462,16 +1462,15 @@ OverlayWindow {
               onClicked: { QuibbitStore.notePageOpen = false; ws.focusListKeys() }
             }
 
-            Button {
-              text: "Cat: " + ws.noteDraftCategory
-              bordered: true
+            Dropdown {
+              width: Style.spacing.dropdownWidth
+              showLabel: false
               foreground: ws.fg
+              accent: ws.accent
               fontFamily: ws.fontFamily
-              onClicked: {
-                var cats = QuibbitStore.noteCategories
-                var i = cats.indexOf(ws.noteDraftCategory)
-                ws.noteDraftCategory = cats[(i + 1) % cats.length]
-              }
+              options: CategoryLists.optionsWith(QuibbitStore.noteCategories, ws.noteDraftCategory)
+              value: ws.noteDraftCategory
+              onChanged: function(v) { ws.noteDraftCategory = v }
             }
 
             // 7 mobile _kNoteColors swatches
@@ -1930,7 +1929,17 @@ OverlayWindow {
                 text: QuibbitStore.mediaError
                 color: ws.urgent; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
               }
-              TextField { id: tdCatsField; Keys.priority: Keys.BeforeItem; Keys.onPressed: function(event) { ws.taskPasteKey(event, tdCatsField) }; width: parent.width; placeholderText: "Categories (comma-separated, e.g. Main tasks, Work)"; foreground: ws.fg; accent: ws.accent; onTextChanged: ws.tdCats = text }
+              MultiSelect {
+                width: parent.width
+                showLabel: false
+                noSelectionText: "Pick categories"
+                foreground: ws.fg
+                accent: ws.accent
+                fontFamily: ws.fontFamily
+                options: CategoryLists.optionsWith(QuibbitStore.taskCategories, QuibbitStore.parseCats(ws.tdCats))
+                values: QuibbitStore.parseCats(ws.tdCats)
+                onChanged: function(v) { ws.tdCats = v.join(", ") }
+              }
 
               // Priority 1..4 (matching TaskItem)
               Row {
@@ -2822,19 +2831,15 @@ OverlayWindow {
               }
 
               // Categories (_kGoalCategories)
-              Flow {
-                width: parent.width
-                spacing: Style.space(6)
-                Repeater {
-                  model: QuibbitStore.goalCategories
-                  delegate: Button {
-                    required property string modelData
-                    text: modelData
-                    active: ws.gdCategory === modelData
-                    bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily; fontSize: Style.font.caption
-                    onClicked: ws.gdCategory = modelData
-                  }
-                }
+              Dropdown {
+                width: Style.spacing.dropdownWidth
+                showLabel: false
+                foreground: ws.fg
+                accent: ws.accent
+                fontFamily: ws.fontFamily
+                options: CategoryLists.optionsWith(QuibbitStore.goalCategories, ws.gdCategory)
+                value: ws.gdCategory
+                onChanged: function(v) { ws.gdCategory = v }
               }
 
               // Color swatches
