@@ -712,6 +712,139 @@ def categories_list(_a, cfg):
     return {"ok": True, **lists, "usage": usage}
 
 
+def validate_category_name(lists: dict[str, list[str]], kind: str, name: str,
+                           renaming: str | None = None) -> str:
+    """Return the cleaned name, or raise ValueError with a message for the user.
+
+    `renaming` is the name being replaced; it is skipped by the uniqueness check
+    so a case-only rename (work to Work) is allowed.
+    """
+    s = (name or "").strip()
+    if not s:
+        raise ValueError("The name cannot be empty.")
+    if len(s) > CATEGORY_NAME_MAX:
+        raise ValueError(f"The name can be at most {CATEGORY_NAME_MAX} characters.")
+    if "," in s:
+        raise ValueError("The name cannot contain a comma.")
+    skip = renaming.lower() if renaming is not None else None
+    for existing in lists[kind]:
+        low = existing.lower()
+        if low == skip:
+            continue
+        if low == s.lower():
+            raise ValueError(f"There is already a category called {existing}.")
+    return s
+
+
+def _category_index(lists: dict[str, list[str]], kind: str, name: str) -> int:
+    try:
+        return lists[kind].index(name)
+    except ValueError:
+        raise ValueError(f"There is no category called {name}.") from None
+
+
+def _category_result(lists, **extra):
+    return {"ok": True, **lists, "usage": category_usage(), **extra}
+
+
+def categories_add(a, cfg):
+    with store_lock():
+        lists = load_category_lists(cfg)
+        try:
+            name = validate_category_name(lists, a.type, a.name)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        lists[a.type].append(name)
+        cfg["categories"] = lists
+        save_config(cfg)
+        return _category_result(lists)
+
+
+def categories_rename(a, cfg):
+    with store_lock():
+        lists = load_category_lists(cfg)
+        try:
+            i = _category_index(lists, a.type, a.old)
+            new = validate_category_name(lists, a.type, a.new, renaming=a.old)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        lists[a.type][i] = new
+        cfg["categories"] = lists
+        save_config(cfg)
+        changed = 0
+        if new != a.old:
+            now = utc_now_iso()
+            if a.type == "notes":
+                items = load_notes()
+                for n in items:
+                    if n.get("category") == a.old:
+                        n["category"] = new
+                        n["updatedAt"] = now
+                        changed += 1
+                if changed:
+                    save_notes(items)
+            elif a.type == "goals":
+                items = load_goals()
+                for g in items:
+                    if g.get("category") == a.old:
+                        g["category"] = new
+                        g["updatedAt"] = now
+                        changed += 1
+                if changed:
+                    save_goals(items)
+            else:
+                items = load_tasks()
+                for t in items:
+                    cats = list(t.get("categories") or [t.get("category")])
+                    if a.old not in cats:
+                        continue
+                    out: list[str] = []
+                    for c in cats:
+                        c = new if c == a.old else c
+                        if c not in out:
+                            out.append(c)
+                    t["categories"] = out
+                    t["category"] = out[0]
+                    t["updatedAt"] = now
+                    changed += 1
+                if changed:
+                    save_tasks(items)
+        if changed:
+            bump_rev("categories.rename")
+            notify_daemon_udp(cfg)
+        return _category_result(lists, changed=changed)
+
+
+def categories_remove(a, cfg):
+    with store_lock():
+        lists = load_category_lists(cfg)
+        try:
+            i = _category_index(lists, a.type, a.name)
+            if len(lists[a.type]) <= 1:
+                raise ValueError("A list must keep at least one category.")
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        del lists[a.type][i]
+        cfg["categories"] = lists
+        save_config(cfg)
+        return _category_result(lists)
+
+
+def categories_move(a, cfg):
+    with store_lock():
+        lists = load_category_lists(cfg)
+        try:
+            i = _category_index(lists, a.type, a.name)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        names = lists[a.type]
+        names.pop(i)
+        names.insert(max(0, min(int(a.index), len(names))), a.name)
+        cfg["categories"] = lists
+        save_config(cfg)
+        return _category_result(lists)
+
+
 def load_habits_bundle() -> dict[str, Any]:
     ensure_migrated()
     b = _read_json("habits", {})
@@ -3683,6 +3816,24 @@ def build_parser() -> argparse.ArgumentParser:
     cg = sub.add_parser("categories").add_subparsers(dest="cmd", required=True)
     cgl = cg.add_parser("list", parents=[json_parent])
     cgl.set_defaults(fn=categories_list)
+    cga = cg.add_parser("add", parents=[json_parent])
+    cga.add_argument("type", choices=CATEGORY_TYPES)
+    cga.add_argument("name")
+    cga.set_defaults(fn=categories_add)
+    cgr = cg.add_parser("rename", parents=[json_parent])
+    cgr.add_argument("type", choices=CATEGORY_TYPES)
+    cgr.add_argument("old")
+    cgr.add_argument("new")
+    cgr.set_defaults(fn=categories_rename)
+    cgx = cg.add_parser("remove", parents=[json_parent])
+    cgx.add_argument("type", choices=CATEGORY_TYPES)
+    cgx.add_argument("name")
+    cgx.set_defaults(fn=categories_remove)
+    cgm = cg.add_parser("move", parents=[json_parent])
+    cgm.add_argument("type", choices=CATEGORY_TYPES)
+    cgm.add_argument("name")
+    cgm.add_argument("index", type=int)
+    cgm.set_defaults(fn=categories_move)
 
     # goals
     g = sub.add_parser("goals").add_subparsers(dest="cmd", required=True)
