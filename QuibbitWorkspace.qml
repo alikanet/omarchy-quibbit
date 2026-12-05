@@ -337,6 +337,11 @@ OverlayWindow {
     || tdTitleField.activeFocus || tdDescField.activeFocus || tdRemField.activeFocus || tdRepUntilField.activeFocus || tdCNameField.activeFocus || tdCPhoneField.activeFocus
     || hdNameField.activeFocus || hdMonthField.activeFocus || hdRemField.activeFocus || hdSubsField.activeFocus || habitReasonField.activeFocus
     || gdTitleField.activeFocus || gdDescField.activeFocus || gdDeadField.activeFocus || gdNewTaskField.activeFocus || gdTaskFilter.activeFocus
+    || catField.activeFocus
+
+  // An editor, note page or prompt opening (also from the popup or a hotkey)
+  // closes the Categories screen, so nothing is typed into a hidden form.
+  onAnyModalOpenChanged: if (anyModalOpen) categoriesOpen = false
 
   function clampAll() {
     noteIndex = Math.max(0, Math.min(Math.max(0, filteredNotes.length - 1), noteIndex))
@@ -373,6 +378,7 @@ OverlayWindow {
     habitEditorOpen = false
     goalEditorOpen = false
     confirmKind = ""
+    categoriesOpen = false
     QuibbitStore.workspaceTab = t
     if (t === "notes") wsSearchField.text = noteSearch
     else if (t === "tasks") wsSearchField.text = QuibbitStore.taskSearch
@@ -713,8 +719,140 @@ OverlayWindow {
     focusListKeys()
   }
 
+  // ---- Categories screen (c): edit the lists the editors pick from ----
+  property bool categoriesOpen: false
+  property string catSection: "notes"   // notes | tasks | goals
+  property int catIndex: 0
+  property string catEditMode: ""       // "" | add | rename
+  property string catEditFrom: ""       // the name being renamed
+  property bool catArmedDelete: false   // d pressed, y removes
+  readonly property var catNames: QuibbitStore.categoriesFor(catSection)
+  readonly property int catSel: CategoryLists.clampIndex(catIndex, catNames.length)
+  readonly property string catName: catNames.length > 0 ? String(catNames[catSel]) : ""
+  readonly property var catTitles: ({ notes: "Notes", tasks: "Tasks", goals: "Goals" })
+
+  // However the screen closes, a half-done add, rename or remove goes with it.
+  onCategoriesOpenChanged: if (!categoriesOpen) { catEditMode = ""; catArmedDelete = false }
+
+  function catCount(section, name) {
+    return Number((QuibbitStore.categoryUsage[section] || {})[name] || 0)
+  }
+
+  function openCategories() {
+    if (anyModalOpen) { QuibbitStore.say("Save or close the editor first"); return }
+    // Start on the list for the tab you came from (Habits has none).
+    if (CategoryLists.sections.indexOf(QuibbitStore.workspaceTab) >= 0 && QuibbitStore.workspaceTab !== catSection) {
+      catSection = QuibbitStore.workspaceTab
+      catIndex = 0
+    }
+    categoriesOpen = true
+    focusListKeys()
+  }
+
+  function closeCategories() {
+    categoriesOpen = false
+    focusListKeys()
+  }
+
+  // A row or a list picked with the mouse; drops a half-done add, rename or remove.
+  function selectCategory(section, index) {
+    catEditMode = ""
+    catArmedDelete = false
+    catSection = section
+    catIndex = index
+    focusListKeys()
+  }
+
+  function startCategoryEdit(mode) {
+    if (mode === "rename" && catName === "") return
+    catArmedDelete = false
+    catEditMode = mode
+    catEditFrom = mode === "rename" ? catName : ""
+    catField.text = catEditFrom
+    QuibbitStore.actionError = ""
+    Qt.callLater(function() { catField.forceActiveFocus(); catField.selectAll() })
+  }
+
+  function cancelCategoryEdit() {
+    catEditMode = ""
+    focusListKeys()
+  }
+
+  // Enter in the field. A bad name keeps the field open with the reason.
+  function commitCategoryEdit() {
+    var name = catField.text.trim()
+    var renaming = catEditMode === "rename" ? catEditFrom : null
+    if (renaming !== null && name === renaming) { cancelCategoryEdit(); return }
+    var problem = CategoryLists.nameProblem(catNames, name, renaming)
+    if (problem !== "") { QuibbitStore.actionError = problem; catField.forceActiveFocus(); return }
+    if (renaming !== null) {
+      QuibbitStore.renameCategory(catSection, renaming, name)
+    } else {
+      QuibbitStore.addCategory(catSection, name)
+      catIndex = catNames.length   // the new last row, once the list reloads
+    }
+    cancelCategoryEdit()
+  }
+
+  // d: ask first; y (or the Remove button) then removes.
+  function armCategoryRemove() {
+    catEditMode = ""
+    catArmedDelete = catName !== ""
+    focusListKeys()
+  }
+
+  function removeSelectedCategory() {
+    catArmedDelete = false
+    if (catName !== "") QuibbitStore.removeCategory(catSection, catName)
+  }
+
+  // Shift+Up / Shift+Down: the selected name moves and stays selected.
+  function moveSelectedCategory(dir) {
+    var to = catSel + dir
+    if (catName === "" || to < 0 || to >= catNames.length) return
+    QuibbitStore.moveCategory(catSection, catName, to)
+    catIndex = to
+  }
+
+  // Keys on the Categories screen; true when the key was used. Typing in the
+  // add / rename field never gets here: the field takes its own Enter and Esc,
+  // and wsCatcher stops at anyInputFocused before calling this.
+  function handleCategoriesKey(event) {
+    var enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+    if (catEditMode !== "") {
+      // The field lost focus to a click: Enter still saves, other keys go back to it.
+      if (enter) commitCategoryEdit()
+      else catField.forceActiveFocus()
+      return true
+    }
+    if (catArmedDelete) {
+      // Shift alone (for Y) is not "another key".
+      if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, Qt.Key_CapsLock].indexOf(event.key) >= 0) return false
+      if (event.text === "y" || event.text === "Y") removeSelectedCategory()
+      else catArmedDelete = false
+      return true
+    }
+    var shift = !!(event.modifiers & Qt.ShiftModifier)
+    var up = event.key === Qt.Key_Up, down = event.key === Qt.Key_Down
+    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+      catSection = CategoryLists.nextSection(catSection, shift || event.key === Qt.Key_Backtab ? -1 : 1)
+      catIndex = 0
+      return true
+    }
+    if ((up || down) && shift) { moveSelectedCategory(down ? 1 : -1); return true }
+    if (down || event.text === "j") { catIndex = CategoryLists.clampIndex(catSel + 1, catNames.length); return true }
+    if (up || event.text === "k") { catIndex = CategoryLists.clampIndex(catSel - 1, catNames.length); return true }
+    if (event.text === "n") { startCategoryEdit("add"); return true }
+    if (enter || event.text === "e") { startCategoryEdit("rename"); return true }
+    if (event.text === "d") { armCategoryRemove(); return true }
+    return false
+  }
+
   function handleEscape() {
     if (showHelp) { showHelp = false; focusListKeys(); return }
+    if (catEditMode !== "") { cancelCategoryEdit(); return }
+    if (catArmedDelete) { catArmedDelete = false; return }
+    if (categoriesOpen) { closeCategories(); return }
     if (confirmKind !== "") { confirmKind = ""; focusListKeys(); return }
     if (habitReasonPrompt) { habitReasonPrompt = false; focusListKeys(); return }
     if (stepIndex >= 0 && !habitEditorOpen && !goalEditorOpen && !wsSearchField.activeFocus) { stepIndex = -1; return }
@@ -740,6 +878,7 @@ OverlayWindow {
     goalEditorOpen = false
     habitReasonPrompt = false
     showHelp = false
+    categoriesOpen = false
     stepIndex = -1
     QuibbitStore.notice = ""
     noteSearch = ""
@@ -814,6 +953,8 @@ OverlayWindow {
     function onNotePageOpenChanged() {
       if (ws.shown && QuibbitStore.notePageOpen) ws.loadNoteDraftFromId(QuibbitStore.notePageId)
     }
+    // A hotkey that opens another tab while this view is up leaves the screen.
+    function onWorkspaceTabChanged() { if (ws.categoriesOpen) ws.closeCategories() }
   }
 
   Timer {
@@ -875,7 +1016,12 @@ OverlayWindow {
         return
       }
 
+      // The Categories screen owns every other key while it is up.
+      if (ws.categoriesOpen) { if (ws.handleCategoriesKey(event)) event.accepted = true; return }
+
       if (QuibbitStore.notePageOpen || ws.taskEditorOpen || ws.habitEditorOpen || ws.goalEditorOpen || ws.habitReasonPrompt) return
+
+      if (event.text === "c") { ws.openCategories(); event.accepted = true; return }
 
       // Tab switching: 1..4 or Tab. Ctrl+1..4 sets priority on Tasks
       // (WorkspaceKeys.js).
@@ -1054,6 +1200,16 @@ OverlayWindow {
             var code = st.pairingCode ? "Phone pairing code: " + st.pairingCode : "Phone not paired"
             return st.firewallBlocksLan ? code + " · firewall blocks Wi-Fi" : code
           }
+        }
+
+        Button {
+          text: "Categories (c)"
+          active: ws.categoriesOpen
+          bordered: true
+          foreground: ws.fg
+          fontFamily: ws.fontFamily
+          horizontalPadding: Style.spacing.sm
+          onClicked: ws.categoriesOpen ? ws.closeCategories() : ws.openCategories()
         }
 
         Button {
@@ -2910,6 +3066,8 @@ OverlayWindow {
         font.family: ws.fontFamily
         font.pixelSize: Style.font.caption
         text: {
+          if (ws.categoriesOpen)
+            return "↑ ↓ move · Tab next list · n add · Enter/e rename · d then y remove · Shift+↑ ↓ reorder · Esc back · ? all keys"
           if (QuibbitStore.workspaceTab === "notes") {
             return QuibbitStore.notePageOpen
               ? "Ctrl+S save · Ctrl+E preview · Ctrl+V paste image · Ctrl+R voice · Ctrl+Shift+I image · Esc back"
@@ -2934,6 +3092,310 @@ OverlayWindow {
         font.family: ws.fontFamily
         font.pixelSize: Style.font.caption
         text: "F11 / Esc close"
+      }
+    }
+
+    // ---- Categories screen (c) ----
+    // The saved lists the note, task and goal editors pick from. It covers the
+    // tab underneath; Esc or Back returns to it.
+    Rectangle {
+      id: categoriesScreen
+      visible: ws.categoriesOpen
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: topBar.bottom
+      anchors.topMargin: Style.space(8)
+      anchors.bottom: bottomHintBar.top
+      anchors.bottomMargin: Style.space(10)
+      color: ws.bg
+      z: 5
+      // Clicks, hover and scrolling stop here instead of reaching the tab underneath.
+      MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: function(wheel) { wheel.accepted = true } }
+
+      Item {
+        id: catHeader
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: Style.space(36)
+
+        Row {
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(12)
+          Text {
+            textFormat: Text.PlainText
+            anchors.verticalCenter: parent.verticalCenter
+            text: "CATEGORIES"
+            color: ws.accent; font.family: ws.fontFamily; font.pixelSize: Style.font.heading; font.bold: true
+          }
+          Text {
+            textFormat: Text.PlainText
+            anchors.verticalCenter: parent.verticalCenter
+            text: "The lists the note, task and goal editors pick from"
+            color: ws.dim; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
+          }
+        }
+        Button {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Back (Esc)"
+          bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily
+          onClicked: ws.closeCategories()
+        }
+      }
+
+      Column {
+        id: catStrips
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: catHeader.bottom
+        anchors.topMargin: Style.space(8)
+        spacing: Style.space(6)
+
+        // Add or rename: one field. Enter saves, Esc cancels.
+        BorderSurface {
+          width: parent.width
+          height: Style.space(46)
+          visible: ws.catEditMode !== ""
+          color: ws.cardFill
+          borderSpec: Border.controlSpec("selected", ws.fg, ws.accent)
+          radius: Style.cornerRadius
+
+          Row {
+            anchors.fill: parent
+            anchors.leftMargin: Style.space(12)
+            anchors.rightMargin: Style.space(12)
+            spacing: Style.space(10)
+
+            Text {
+              textFormat: Text.PlainText
+              anchors.verticalCenter: parent.verticalCenter
+              text: ws.catEditMode === "add" ? "Add to " + ws.catTitles[ws.catSection] : "Rename " + ws.catEditFrom
+              color: ws.fg; font.family: ws.fontFamily; font.pixelSize: Style.font.body; font.bold: true
+            }
+            TextField {
+              id: catField
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(300)
+              maximumLength: CategoryLists.nameMax
+              placeholderText: "Category name"
+              foreground: ws.fg
+              accent: ws.accent
+              Keys.priority: Keys.BeforeItem
+              Keys.onPressed: function(event) {
+                // Taken here, so Enter never reaches the editors' "Enter saves"
+                // and Esc closes only the field.
+                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { ws.commitCategoryEdit(); event.accepted = true }
+                else if (event.key === Qt.Key_Escape) { ws.cancelCategoryEdit(); event.accepted = true }
+                else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) event.accepted = true
+              }
+            }
+            Text {
+              textFormat: Text.PlainText
+              anchors.verticalCenter: parent.verticalCenter
+              visible: ws.catEditMode === "rename"
+              text: "Renaming changes " + CategoryLists.countText(ws.catCount(ws.catSection, ws.catEditFrom), ws.catSection)
+              color: ws.dim; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
+            }
+            Button {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Save (Enter)"
+              active: true; bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily
+              onClicked: ws.commitCategoryEdit()
+            }
+            Button {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Cancel (Esc)"
+              bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily
+              onClicked: ws.cancelCategoryEdit()
+            }
+          }
+        }
+
+        // d asks first; y removes.
+        BorderSurface {
+          width: parent.width
+          height: Style.space(38)
+          visible: ws.catArmedDelete
+          color: Qt.rgba(0.9, 0.25, 0.25, 0.14)
+          borderSpec: Border.controlSpec("selected", ws.urgent, ws.urgent)
+          radius: Style.cornerRadius
+
+          Row {
+            anchors.fill: parent
+            anchors.leftMargin: Style.space(12)
+            anchors.rightMargin: Style.space(12)
+            spacing: Style.space(10)
+
+            Text {
+              textFormat: Text.PlainText
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Remove " + ws.catName + " from the " + ws.catTitles[ws.catSection] + " list? " + ws.catTitles[ws.catSection] + " that have it keep it."
+              color: ws.fg; font.family: ws.fontFamily; font.pixelSize: Style.font.body
+            }
+            Button {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Remove (y)"
+              active: true; foreground: ws.urgent; fontFamily: ws.fontFamily
+              onClicked: { ws.removeSelectedCategory(); ws.focusListKeys() }
+            }
+            Button {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Cancel (Esc)"
+              foreground: ws.fg; fontFamily: ws.fontFamily
+              onClicked: { ws.catArmedDelete = false; ws.focusListKeys() }
+            }
+          }
+        }
+      }
+
+      // Errors from a refused name, then notices, else what the edits do.
+      Text {
+        id: catStatus
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        font.family: ws.fontFamily
+        font.pixelSize: Style.font.body
+        color: QuibbitStore.actionError !== "" ? ws.urgent : QuibbitStore.notice !== "" ? ws.fg : ws.dim
+        text: QuibbitStore.actionError !== "" ? QuibbitStore.actionError
+          : QuibbitStore.notice !== "" ? QuibbitStore.notice
+          : "Renaming a category changes every item that has it. Removing one only takes it off the list."
+      }
+
+      Row {
+        id: catColumns
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: catStrips.bottom
+        anchors.topMargin: Style.space(10)
+        anchors.bottom: catStatus.top
+        anchors.bottomMargin: Style.space(10)
+        spacing: Style.space(14)
+
+        Repeater {
+          model: CategoryLists.sections
+          delegate: BorderSurface {
+            id: catCard
+            required property string modelData
+            readonly property bool current: ws.catSection === modelData
+            width: Math.floor((catColumns.width - catColumns.spacing * 2) / 3)
+            height: catColumns.height
+            radius: Style.cornerRadius
+            color: ws.cardFill
+            borderSpec: Border.controlSpec(current ? "selected" : "normal", ws.fg, ws.accent)
+
+            Item {
+              id: catCardHead
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: Style.space(12)
+              height: Style.space(30)
+              Text {
+                textFormat: Text.PlainText
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: ws.catTitles[catCard.modelData]
+                color: catCard.current ? ws.accent : ws.fg
+                font.family: ws.fontFamily; font.pixelSize: Style.font.body; font.bold: true
+              }
+              Button {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: "+ Add (n)"
+                bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily; fontSize: Style.font.caption
+                onClicked: {
+                  ws.selectCategory(catCard.modelData, catCard.current ? ws.catSel : 0)
+                  ws.startCategoryEdit("add")
+                }
+              }
+            }
+
+            ListView {
+              id: catList
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: catCardHead.bottom
+              anchors.bottom: parent.bottom
+              anchors.margins: Style.space(12)
+              clip: true
+              spacing: Style.space(4)
+              model: QuibbitStore.categoriesFor(catCard.modelData)
+              currentIndex: catCard.current ? ws.catSel : -1
+
+              delegate: BorderSurface {
+                id: catRow
+                required property string modelData
+                required property int index
+                readonly property bool selected: catCard.current && ws.catSel === index
+                width: catList.width
+                height: Style.space(36)
+                radius: Style.cornerRadius
+                color: selected ? ws.selFill : "transparent"
+                borderSpec: Border.controlSpec(selected ? "selected" : "normal", ws.fg, ws.accent)
+
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: ws.selectCategory(catCard.modelData, catRow.index)
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.left: parent.left
+                  anchors.leftMargin: Style.space(10)
+                  anchors.right: catRowRight.left
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  elide: Text.ElideRight
+                  text: catRow.modelData
+                  color: ws.fg; font.family: ws.fontFamily; font.pixelSize: Style.font.body; font.bold: catRow.selected
+                }
+                Row {
+                  id: catRowRight
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: Style.space(6)
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: CategoryLists.countText(ws.catCount(catCard.modelData, catRow.modelData), catCard.modelData)
+                    color: ws.dim; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
+                  }
+                  // Mouse versions of Shift+↑ ↓, e and d, on the selected row.
+                  Button {
+                    visible: catRow.selected; anchors.verticalCenter: parent.verticalCenter
+                    text: "↑"; tooltipText: "Move up (Shift+↑)"
+                    bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily; fontSize: Style.font.caption; verticalPadding: Style.space(3)
+                    onClicked: ws.moveSelectedCategory(-1)
+                  }
+                  Button {
+                    visible: catRow.selected; anchors.verticalCenter: parent.verticalCenter
+                    text: "↓"; tooltipText: "Move down (Shift+↓)"
+                    bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily; fontSize: Style.font.caption; verticalPadding: Style.space(3)
+                    onClicked: ws.moveSelectedCategory(1)
+                  }
+                  Button {
+                    visible: catRow.selected; anchors.verticalCenter: parent.verticalCenter
+                    text: "Rename (e)"
+                    bordered: true; foreground: ws.fg; fontFamily: ws.fontFamily; fontSize: Style.font.caption; verticalPadding: Style.space(3)
+                    onClicked: ws.startCategoryEdit("rename")
+                  }
+                  Button {
+                    visible: catRow.selected; anchors.verticalCenter: parent.verticalCenter
+                    text: "Remove (d)"
+                    bordered: true; foreground: ws.urgent; fontFamily: ws.fontFamily; fontSize: Style.font.caption; verticalPadding: Style.space(3)
+                    onClicked: ws.armCategoryRemove()
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
 
@@ -2963,7 +3425,8 @@ OverlayWindow {
     Rectangle {
       id: toast
       readonly property bool isError: QuibbitStore.actionError !== ""
-      visible: isError || QuibbitStore.notice !== ""
+      // The Categories screen shows these in its own status line.
+      visible: (isError || QuibbitStore.notice !== "") && !ws.categoriesOpen
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.bottom: bottomHintBar.top
       anchors.bottomMargin: Style.space(10)

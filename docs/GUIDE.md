@@ -194,11 +194,28 @@ English and Roman Urdu words both work (`today`/`aaj`, `tomorrow`/`kal`,
 
 | Where | Keys |
 |---|---|
-| Everywhere | `1`–`4` or `Tab` switch tab, `n` new, `Enter`/`e` edit, `/` search, `d` then `y` delete, `Esc` back |
+| Everywhere | `1`–`4` or `Tab` switch tab, `n` new, `Enter`/`e` edit, `/` search, `d` then `y` delete, `c` categories, `Esc` back |
 | While editing | `Enter` or `Ctrl+Enter` save, `Esc` cancel, `Ctrl+V` paste image, `Ctrl+Shift+I` add image |
 | Tasks | `Space` done, `t` quick add, `Ctrl+1`–`4` priority |
 | Habits and goals | `Space` tick, `←` `→` choose sub-task or progress, `r` tick with a note, `f` focus timer, `p` pause or resume |
 | Notes | `Ctrl+S` save, `Ctrl+E` preview / editor, `p` pin, `Ctrl+H` show hidden, `Ctrl+Y` copy, `Ctrl+R` record voice, `Ctrl+Shift+A` add audio |
+| Categories | `↑` `↓` or `j` `k` move, `Tab` / `Shift+Tab` next or previous list, `n` add, `Enter`/`e` rename, `d` then `y` remove, `Shift+↑` `↓` move the name, `Esc` back |
+
+### Edit your categories
+
+Notes, tasks and goals each pick their category from their own list. To change
+a list, press `c` in full screen or click **Categories (c)** at the top. The
+three lists sit side by side, each name with the number of items that use it.
+
+- `n` adds a name to the list you are in, `Enter` or `e` renames the selected
+  one, `d` then `y` removes it, and `Shift+↑` `↓` moves it up or down. The
+  mouse does the same with the buttons on the selected row.
+- Renaming also renames the category on every item that has it. Before you
+  press `Enter`, the field shows how many items will change.
+- Removing only takes the name off the list. Items that have it keep it.
+- A name can be up to 40 characters, cannot contain a comma, and must differ
+  from the others in its list. Each list keeps at least one name.
+- The lists are saved in `~/.config/quibbit-bridge/config.json`.
 
 ### Habits with sub-tasks
 

@@ -21,7 +21,7 @@ Flow {
   readonly property var general: ({ title: "Full screen", keys: [
     ["1 – 4, Tab", "Switch tab"], ["↑ ↓ or j k", "Move"], ["n", "New"],
     ["Enter or e", "Open / edit"], ["/", "Search"], ["d then y", "Delete"],
-    ["Esc", "Back / close"], ["F11", "Close"]] })
+    ["c", "Categories"], ["Esc", "Back / close"], ["F11", "Close"]] })
   readonly property var editors: ({ title: "While editing", keys: [
     ["Enter", "Save"], ["Ctrl+Enter", "Save from any field"], ["Esc", "Cancel"], ["Ctrl+V", "Paste image"],
     ["Ctrl+Shift+I", "Add image"]] })
@@ -33,10 +33,14 @@ Flow {
   readonly property var notes: ({ title: "Notes", keys: [
     ["Ctrl+S", "Save"], ["Ctrl+E", "Preview / editor"], ["p", "Pin"], ["Ctrl+H", "Show hidden"], ["Ctrl+Y", "Copy"],
     ["Ctrl+R", "Record voice"], ["Ctrl+Shift+A", "Add audio"]] })
+  readonly property var categories: ({ title: "Categories", keys: [
+    ["↑ ↓ or j k", "Move"], ["Tab", "Next list"], ["Shift+Tab", "Previous list"], ["n", "Add"],
+    ["Enter or e", "Rename"], ["d then y", "Remove from the list"], ["Shift+↑ ↓", "Move the name"],
+    ["Esc", "Back"]] })
 
   Repeater {
     model: sheet.compact ? [sheet.popup, sheet.everywhere]
-      : [sheet.everywhere, sheet.general, sheet.editors, sheet.tasks, sheet.habits, sheet.notes]
+      : [sheet.everywhere, sheet.general, sheet.editors, sheet.tasks, sheet.habits, sheet.notes, sheet.categories]
     delegate: Column {
       id: group
       required property var modelData

@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "WorkspaceViews.js" as WorkspaceViews
+import "CategoryLists.js" as CategoryLists
 
 // Shared singleton store & CLI bridge for both the bar quick-popup (Quibbit.qml)
 // and the Omawrite-style fullscreen workspace (QuibbitWorkspace.qml).
@@ -107,6 +108,10 @@ Singleton {
   readonly property var taskCategories: _listOr(categoryLists.tasks, ["Main tasks"])
   function _listOr(list, fallback) {
     return Array.isArray(list) && list.length > 0 ? list : fallback
+  }
+  // The list shown for a type: "notes", "tasks" or "goals".
+  function categoriesFor(type) {
+    return type === "notes" ? noteCategories : type === "goals" ? goalCategories : taskCategories
   }
   readonly property var repeatKinds: ["", "daily", "weekdays", "weekly", "monthly", "yearly"]
 
@@ -234,6 +239,15 @@ Singleton {
     goalsProc.running = true
   }
 
+  // True while a category change waits or runs. A list read before it is done
+  // would undo the order moveCategory already shows; the read after it applies.
+  function _categoryChangePending() {
+    if (currentOp && currentOp.refresh === "categoriesAndItems") return true
+    for (var i = 0; i < pendingOps.length; i++)
+      if (pendingOps[i].refresh === "categoriesAndItems") return true
+    return false
+  }
+
   function refreshCategories() {
     if (categoriesProc.running) { _categoriesQueued = true; return }
     categoriesProc.command = shellCommand("categories list --json")
@@ -253,6 +267,11 @@ Singleton {
   }
 
   function moveCategory(type, name, index) {
+    // Show the new order at once, so a quick second move starts from it. The
+    // list read after the command replaces it with what was saved.
+    var lists = { notes: categoryLists.notes, tasks: categoryLists.tasks, goals: categoryLists.goals }
+    lists[type] = CategoryLists.moved(categoriesFor(type), name, index)
+    categoryLists = lists
     enqueue(shellCommand("categories move --json -- " + shQuote(type) + " " + shQuote(name) + " " + String(Number(index) | 0)), "categoriesAndItems")
   }
 
@@ -387,6 +406,13 @@ Singleton {
           var keys = JSON.parse(String(stdoutText || ""))
           if (keys.ok === false) actionError = String(keys.error || "Shortcuts not added")
           else say("Shortcuts added: " + asList(keys.added).join(", "))
+        } catch (e) {}
+      }
+      if (op && op.refresh === "categoriesAndItems") {
+        // A refused name answers ok: false (exit 0) with the reason.
+        try {
+          var cat = JSON.parse(String(stdoutText || ""))
+          if (cat && cat.ok === false) actionError = String(cat.error || "The category was not changed")
         } catch (e) {}
       }
       if (op && op.tag === "noteAdd") {
@@ -1106,7 +1132,7 @@ Singleton {
         // categories list returns an object, not a list.
         try {
           var d = JSON.parse(String(text || "").trim())
-          if (d && d.ok === true) {
+          if (d && d.ok === true && !store._categoryChangePending()) {
             store.categoryLists = { notes: store.asList(d.notes), tasks: store.asList(d.tasks), goals: store.asList(d.goals) }
             var u = d.usage || {}
             store.categoryUsage = { notes: u.notes || {}, tasks: u.tasks || {}, goals: u.goals || {} }
