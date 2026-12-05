@@ -184,6 +184,19 @@ class CategoriesTest(unittest.TestCase):
             self.assertFalse(res["ok"], args)
             self.assertIn("error", res)
 
+    def test_names_starting_with_dash_work_after_double_dash(self):
+        def run(*args):
+            out = subprocess.check_output(
+                [sys.executable, str(BRIDGE_PATH), *args], env=self.env, text=True
+            )
+            return json.loads(out)
+
+        res = run("categories", "add", "--json", "--", "notes", "-urgent")
+        self.assertTrue(res["ok"], res)
+        res = run("categories", "rename", "--json", "--", "notes", "-urgent", "-later")
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["notes"][-1], "-later")
+
 
 if __name__ == "__main__":
     unittest.main()

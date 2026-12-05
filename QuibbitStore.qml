@@ -241,19 +241,19 @@ Singleton {
   }
 
   function addCategory(type, name) {
-    enqueue(shellCommand("categories add " + shQuote(type) + " " + shQuote(name) + " --json"), "categoriesAndItems")
+    enqueue(shellCommand("categories add --json -- " + shQuote(type) + " " + shQuote(name)), "categoriesAndItems")
   }
 
   function renameCategory(type, oldName, newName) {
-    enqueue(shellCommand("categories rename " + shQuote(type) + " " + shQuote(oldName) + " " + shQuote(newName) + " --json"), "categoriesAndItems")
+    enqueue(shellCommand("categories rename --json -- " + shQuote(type) + " " + shQuote(oldName) + " " + shQuote(newName)), "categoriesAndItems")
   }
 
   function removeCategory(type, name) {
-    enqueue(shellCommand("categories remove " + shQuote(type) + " " + shQuote(name) + " --json"), "categoriesAndItems")
+    enqueue(shellCommand("categories remove --json -- " + shQuote(type) + " " + shQuote(name)), "categoriesAndItems")
   }
 
   function moveCategory(type, name, index) {
-    enqueue(shellCommand("categories move " + shQuote(type) + " " + shQuote(name) + " " + String(Number(index) | 0) + " --json"), "categoriesAndItems")
+    enqueue(shellCommand("categories move --json -- " + shQuote(type) + " " + shQuote(name) + " " + String(Number(index) | 0)), "categoriesAndItems")
   }
 
   property point lastPointer:Qt.point(-1, -1)
