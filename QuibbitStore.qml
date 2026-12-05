@@ -98,8 +98,16 @@ Singleton {
     { hex: "#06b6d4", val: 0xFF06B6D4, name: "Cyan" },
     { hex: "#ec4899", val: 0xFFEC4899, name: "Pink" }
   ]
-  readonly property var goalCategories: ["Personal", "Career", "Fitness", "Learning", "Finance", "Health"]
-  readonly property var noteCategories: ["General", "Work", "Personal", "Ideas", "Study", "Finance"]
+  // The category lists come from the bridge (categories list). Until they
+  // load, or if a list is missing, the old built-in lists are used.
+  property var categoryLists: ({ notes: [], tasks: [], goals: [] })
+  property var categoryUsage: ({ notes: {}, tasks: {}, goals: {} })
+  readonly property var noteCategories: _listOr(categoryLists.notes, ["General", "Work", "Personal", "Ideas", "Study", "Finance"])
+  readonly property var goalCategories: _listOr(categoryLists.goals, ["Personal", "Career", "Fitness", "Learning", "Finance", "Health"])
+  readonly property var taskCategories: _listOr(categoryLists.tasks, ["Main tasks"])
+  function _listOr(list, fallback) {
+    return Array.isArray(list) && list.length > 0 ? list : fallback
+  }
   readonly property var repeatKinds: ["", "daily", "weekdays", "weekly", "monthly", "yearly"]
 
   // ---- Queue & processes ----
@@ -110,6 +118,7 @@ Singleton {
   property bool _todayQueued: false
   property bool _habitsQueued: false
   property bool _goalsQueued: false
+  property bool _categoriesQueued: false
 
   function shQuote(value) {
     return "'" + String(value === undefined || value === null ? "" : value).replace(/'/g, "'\\''") + "'"
@@ -181,6 +190,7 @@ Singleton {
     refreshTodayTasks()
     refreshHabits()
     refreshGoals()
+    refreshCategories()
     refreshStatus()
   }
 
@@ -224,7 +234,29 @@ Singleton {
     goalsProc.running = true
   }
 
-  property point lastPointer: Qt.point(-1, -1)
+  function refreshCategories() {
+    if (categoriesProc.running) { _categoriesQueued = true; return }
+    categoriesProc.command = shellCommand("categories list --json")
+    categoriesProc.running = true
+  }
+
+  function addCategory(type, name) {
+    enqueue(shellCommand("categories add " + shQuote(type) + " " + shQuote(name) + " --json"), "categoriesAndItems")
+  }
+
+  function renameCategory(type, oldName, newName) {
+    enqueue(shellCommand("categories rename " + shQuote(type) + " " + shQuote(oldName) + " " + shQuote(newName) + " --json"), "categoriesAndItems")
+  }
+
+  function removeCategory(type, name) {
+    enqueue(shellCommand("categories remove " + shQuote(type) + " " + shQuote(name) + " --json"), "categoriesAndItems")
+  }
+
+  function moveCategory(type, name, index) {
+    enqueue(shellCommand("categories move " + shQuote(type) + " " + shQuote(name) + " " + String(Number(index) | 0) + " --json"), "categoriesAndItems")
+  }
+
+  property point lastPointer:Qt.point(-1, -1)
   // True only when the mouse really moved, so a list that rebuilds under a
   // resting cursor does not steal the keyboard selection.
   function pointerMoved(area, mouse) {
@@ -369,6 +401,12 @@ Singleton {
           // Tasks drive goal progress and linked habits, so they refresh together.
           refreshTasks(); refreshTodayTasks(); refreshOpenTasks(); refreshHabits(); refreshGoals()
         }
+        else if (op.refresh === "categoriesAndItems") {
+          // Renaming a category changes items, so lists and items reload together.
+          refreshCategories()
+          refreshTasks(); refreshTodayTasks(); refreshOpenTasks(); refreshHabits(); refreshGoals()
+          refreshNotes()
+        }
         else if (op.refresh === "habits") refreshHabits()
         else if (op.refresh === "shortcuts") refreshShortcuts()
         else refreshAll()
@@ -457,6 +495,7 @@ Singleton {
     if (fields.reminderAt) parts.push("--due", shQuote(fields.reminderAt))
     if (fields.priority) parts.push("--priority", String(fields.priority))
     var cats = parseCats(fields.categoriesText || "")
+    if (cats.length === 0 && taskCategories.length > 0) cats = [taskCategories[0]]
     for (var i = 0; i < cats.length; i++) parts.push("--cat", shQuote(cats[i]))
     if (fields.linkedGoalId) parts.push("--goal-id", shQuote(fields.linkedGoalId))
     if (fields.contactName) parts.push("--contact-name", shQuote(fields.contactName))
@@ -1056,6 +1095,27 @@ Singleton {
     onExited: function() {
       store.goalsLoaded = true
       if (store._goalsQueued) { store._goalsQueued = false; store.refreshGoals() }
+    }
+  }
+
+  Process {
+    id: categoriesProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        // categories list returns an object, not a list.
+        try {
+          var d = JSON.parse(String(text || "").trim())
+          if (d && d.ok === true) {
+            store.categoryLists = { notes: store.asList(d.notes), tasks: store.asList(d.tasks), goals: store.asList(d.goals) }
+            var u = d.usage || {}
+            store.categoryUsage = { notes: u.notes || {}, tasks: u.tasks || {}, goals: u.goals || {} }
+          }
+        } catch (e) {}
+      }
+    }
+    onExited: function() {
+      if (store._categoriesQueued) { store._categoriesQueued = false; store.refreshCategories() }
     }
   }
 
