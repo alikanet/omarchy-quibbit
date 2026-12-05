@@ -79,6 +79,11 @@ DEFAULT_CONFIG = {
     "stun_servers": ["stun.l.google.com:19302", "stun.cloudflare.com:3478"],
 }
 
+CATEGORY_TYPES = ("notes", "tasks", "goals")
+CATEGORY_NAME_MAX = 40
+SEED_NOTE_CATEGORIES = ["General", "Work", "Personal", "Ideas", "Study", "Finance"]
+SEED_GOAL_CATEGORIES = ["Personal", "Career", "Fitness", "Learning", "Finance", "Health"]
+
 REPEAT_KINDS = ("daily", "weekdays", "weekly", "monthly", "yearly")
 HABIT_FREQ_TYPES = ("daily", "weekly", "monthly", "quarterly", "yearly")
 GOAL_STATUSES = ("active", "completed", "overdue")
@@ -630,6 +635,81 @@ def load_goals() -> list[dict[str, Any]]:
 
 def save_goals(items: list[dict[str, Any]]) -> None:
     _write_json("goals", [normalize_goal(g) for g in items])
+
+
+# ------------------------------------------------------- category lists ---
+
+def _clean_category_list(values: Any) -> list[str]:
+    """Valid, trimmed, case-insensitively unique names from a saved list."""
+    if not isinstance(values, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for v in values:
+        if not isinstance(v, str):
+            continue
+        s = v.strip()
+        if not s or len(s) > CATEGORY_NAME_MAX or "," in s or s.lower() in seen:
+            continue
+        seen.add(s.lower())
+        out.append(s)
+    return out
+
+
+def _seed_category_list(kind: str) -> list[str]:
+    if kind == "notes":
+        return list(SEED_NOTE_CATEGORIES)
+    if kind == "goals":
+        return list(SEED_GOAL_CATEGORIES)
+    out = ["Main tasks"]
+    seen = {"main tasks"}
+    # Tasks are stored newest first; walk oldest first so "first seen" is stable.
+    oldest_first = sorted(reversed(load_tasks()), key=lambda t: str(t.get("createdAt") or ""))
+    for t in oldest_first:
+        for c in t.get("categories") or [t.get("category")]:
+            s = str(c or "").strip()
+            if s and s.lower() not in seen:
+                seen.add(s.lower())
+                out.append(s)
+    return out
+
+
+def load_category_lists(cfg: dict[str, Any]) -> dict[str, list[str]]:
+    """Category lists from config; a missing or broken type is reseeded and saved."""
+    saved = cfg.get("categories")
+    if not isinstance(saved, dict):
+        saved = {}
+    lists: dict[str, list[str]] = {}
+    for kind in CATEGORY_TYPES:
+        cleaned = _clean_category_list(saved.get(kind))
+        lists[kind] = cleaned or _seed_category_list(kind)
+    if saved != lists:
+        cfg["categories"] = lists
+        save_config(cfg)
+    return lists
+
+
+def category_usage() -> dict[str, dict[str, int]]:
+    """How many items of each type use each category name."""
+    usage: dict[str, dict[str, int]] = {k: {} for k in CATEGORY_TYPES}
+    for n in load_notes():
+        c = n.get("category") or "General"
+        usage["notes"][c] = usage["notes"].get(c, 0) + 1
+    for t in load_tasks():
+        for c in t.get("categories") or [t.get("category")]:
+            if c:
+                usage["tasks"][c] = usage["tasks"].get(c, 0) + 1
+    for g in load_goals():
+        c = g.get("category") or "Personal"
+        usage["goals"][c] = usage["goals"].get(c, 0) + 1
+    return usage
+
+
+def categories_list(_a, cfg):
+    with store_lock(shared=True):
+        lists = load_category_lists(cfg)
+        usage = category_usage()
+    return {"ok": True, **lists, "usage": usage}
 
 
 def load_habits_bundle() -> dict[str, Any]:
@@ -3598,6 +3678,11 @@ def build_parser() -> argparse.ArgumentParser:
     hdn.add_argument("text")
     hdn.add_argument("--date")
     hdn.set_defaults(fn=habits_dailynote)
+
+    # categories
+    cg = sub.add_parser("categories").add_subparsers(dest="cmd", required=True)
+    cgl = cg.add_parser("list", parents=[json_parent])
+    cgl.set_defaults(fn=categories_list)
 
     # goals
     g = sub.add_parser("goals").add_subparsers(dest="cmd", required=True)
