@@ -57,11 +57,15 @@ function countText(n, section) {
 // Why a typed name cannot be saved, in the bridge's own words, or "" when it
 // can. `renaming` is the name being replaced, skipped by the same-name check
 // so a rename may change only its case (work to Work).
+// Keep these rules and messages the same as validate_category_name in
+// bin/quibbit-bridge.
 function nameProblem(list, name, renaming) {
   var s = String(name === undefined || name === null ? "" : name).trim()
   if (s === "") return "The name cannot be empty."
   if (s.length > nameMax) return "The name can be at most " + nameMax + " characters."
   if (s.indexOf(",") >= 0) return "The name cannot contain a comma."
+  // The task editor reads its categories back without a leading # (parseCats).
+  if (s.charAt(0) === "#") return "The name cannot start with #."
   var skip = renaming === undefined || renaming === null ? null : String(renaming).toLowerCase()
   var names = Array.isArray(list) ? list : []
   for (var i = 0; i < names.length; i++) {
@@ -69,4 +73,13 @@ function nameProblem(list, name, renaming) {
     if (low !== skip && low === s.toLowerCase()) return "There is already a category called " + names[i] + "."
   }
   return ""
+}
+
+// The notes filter after a notes name changes: it follows a rename of its
+// name, and goes back to All ("") when its name is removed (newName "").
+// Names match exactly, as the notes list filter does.
+function filterAfterChange(filter, oldName, newName) {
+  var f = String(filter === undefined || filter === null ? "" : filter)
+  if (f === "" || f !== String(oldName)) return f
+  return String(newName === undefined || newName === null ? "" : newName)
 }

@@ -705,9 +705,22 @@ def category_usage() -> dict[str, dict[str, int]]:
     return usage
 
 
-def categories_list(_a, cfg):
+def default_task_category() -> str:
+    """The first name in the tasks list: what a task gets when none is given.
+
+    Call it inside store_lock(); it reads the config fresh, like the category
+    commands, because a repair of the lists is saved.
+    """
+    return load_category_lists(load_config())["tasks"][0]
+
+
+# The category commands read the config again inside the lock (the `cfg` main()
+# loaded comes from before it) and save that fresh copy, so a change another
+# command made in between is not written over.
+
+def categories_list(_a, _cfg):
     with store_lock(shared=True):
-        lists = load_category_lists(cfg)
+        lists = load_category_lists(load_config())
         usage = category_usage()
     return {"ok": True, **lists, "usage": usage}
 
@@ -718,6 +731,9 @@ def validate_category_name(lists: dict[str, list[str]], kind: str, name: str,
 
     `renaming` is the name being replaced; it is skipped by the uniqueness check
     so a case-only rename (work to Work) is allowed.
+
+    The full screen checks names before it sends them: keep these rules and
+    messages the same as nameProblem in CategoryLists.js.
     """
     s = (name or "").strip()
     if not s:
@@ -726,6 +742,9 @@ def validate_category_name(lists: dict[str, list[str]], kind: str, name: str,
         raise ValueError(f"The name can be at most {CATEGORY_NAME_MAX} characters.")
     if "," in s:
         raise ValueError("The name cannot contain a comma.")
+    # The task editor reads its categories back without a leading # (parseCats).
+    if s.startswith("#"):
+        raise ValueError("The name cannot start with #.")
     skip = renaming.lower() if renaming is not None else None
     for existing in lists[kind]:
         low = existing.lower()
@@ -747,8 +766,9 @@ def _category_result(lists, **extra):
     return {"ok": True, **lists, "usage": category_usage(), **extra}
 
 
-def categories_add(a, cfg):
+def categories_add(a, _cfg):
     with store_lock():
+        cfg = load_config()
         lists = load_category_lists(cfg)
         try:
             name = validate_category_name(lists, a.type, a.name)
@@ -760,8 +780,9 @@ def categories_add(a, cfg):
         return _category_result(lists)
 
 
-def categories_rename(a, cfg):
+def categories_rename(a, _cfg):
     with store_lock():
+        cfg = load_config()
         lists = load_category_lists(cfg)
         try:
             i = _category_index(lists, a.type, a.old)
@@ -815,8 +836,9 @@ def categories_rename(a, cfg):
         return _category_result(lists, changed=changed)
 
 
-def categories_remove(a, cfg):
+def categories_remove(a, _cfg):
     with store_lock():
+        cfg = load_config()
         lists = load_category_lists(cfg)
         try:
             i = _category_index(lists, a.type, a.name)
@@ -830,8 +852,9 @@ def categories_remove(a, cfg):
         return _category_result(lists)
 
 
-def categories_move(a, cfg):
+def categories_move(a, _cfg):
     with store_lock():
+        cfg = load_config()
         lists = load_category_lists(cfg)
         try:
             i = _category_index(lists, a.type, a.name)
@@ -1363,7 +1386,7 @@ def tasks_add(a, cfg):
             title, parsed_rem, parsed_prio, parsed_repeat = parse_natural(title)
         rem = _normalize_reminder_input(getattr(a, "due", None)) or (parsed_rem or None)
         raw_cats = getattr(a, "cat", None) or []
-        cats = normalize_categories(raw_cats if any(str(c).strip() for c in raw_cats) else ["Main tasks"])
+        cats = normalize_categories(raw_cats if any(str(c).strip() for c in raw_cats) else [default_task_category()])
         prio = int(getattr(a, "priority", 4) or 4)
         if prio < 1 or prio > 4:
             prio = 4
@@ -1424,7 +1447,7 @@ def tasks_save(a, cfg):
                     updated["priority"] = p if 1 <= p <= 4 else 4
                 if a.cat is not None:
                     cleaned = [c.strip() for c in a.cat if str(c).strip()]
-                    updated["categories"] = normalize_categories(cleaned)
+                    updated["categories"] = normalize_categories(cleaned or [default_task_category()])
                     updated["category"] = updated["categories"][0]
                 if getattr(a, "goal_id", None) is not None:
                     gid = a.goal_id.strip() or None
@@ -2083,10 +2106,12 @@ def _set_goal_tasks(goal: dict[str, Any], wanted: list[str] | None, new_titles: 
             tasks[idx] = normalize_task({**t, "linkedGoalId": goal["id"] if should else None,
                                          "linkedGoalTitle": goal["title"] if should else None, "updatedAt": now})
             changed = True
-    for title in reversed([x.strip() for x in new_titles or [] if x.strip()]):
+    fresh = [x.strip() for x in new_titles or [] if x.strip()]
+    category = default_task_category() if fresh else ""
+    for title in reversed(fresh):
         tasks.insert(0, normalize_task({
             "id": uuid.uuid4().hex[:12], "title": title, "createdAt": now, "updatedAt": now,
-            "linkedGoalId": goal["id"], "linkedGoalTitle": goal["title"], "categories": ["Main tasks"]}))
+            "linkedGoalId": goal["id"], "linkedGoalTitle": goal["title"], "categories": [category]}))
         changed = True
     if changed:
         save_tasks(tasks)

@@ -58,6 +58,9 @@ OverlayWindow {
   property string noteDraftTitle: ""
   property string noteDraftBody: ""
   property string noteDraftCategory: "General"
+  // The category the note had when the page opened: the dropdown keeps
+  // offering it even if the list no longer has it, so a mis-pick can be undone.
+  property string noteCategoryAtOpen: ""
   property string noteDraftColor: ""
   property bool noteDraftPinned: false
   property bool noteDraftPrivate: false
@@ -68,6 +71,7 @@ OverlayWindow {
   property string tdTitle: ""
   property string tdDesc: ""
   property string tdCats: "Main tasks"
+  property var tdCatsAtOpen: []   // like noteCategoryAtOpen, for the task's categories
   property int tdPriority: 4
   property string tdReminder: ""
   property string tdReminderStored: ""
@@ -110,6 +114,7 @@ OverlayWindow {
   property string gdDeadline: ""
   property string gdStatus: "active"
   property string gdCategory: "Personal"
+  property string gdCategoryAtOpen: ""   // like noteCategoryAtOpen, for the goal
   property string gdColor: ""
   property var gdLinkedNotes: []
   property var gdTasks: []      // existing tasks linked to the goal: {id, title, completed}
@@ -398,12 +403,16 @@ OverlayWindow {
     var n = id !== "" ? QuibbitStore.noteById(id) : null
     noteDraftTitle = n ? String(n.title || "") : ""
     noteDraftBody = n ? String(n.content || "") : ""
-    noteDraftCategory = n ? String(n.category || "General") : "General"
+    // A new note starts in the first notes category.
+    noteDraftCategory = n ? String(n.category || "General") : String(QuibbitStore.noteCategories[0] || "General")
+    noteCategoryAtOpen = noteDraftCategory
     noteDraftColor = n ? String(n.color || "") : ""
     noteDraftPinned = n ? (n.isPinned === true) : false
     noteDraftPrivate = n ? (n.isPrivate === true) : false
     notePageTitleField.text = noteDraftTitle
     notePageBodyField.text = noteDraftBody
+    // Set, not bound: picking an option replaces a binding on value.
+    noteCategoryPicker.value = noteDraftCategory
     notePagePreview = false
     Qt.callLater(function() {
       if (id === "") notePageTitleField.forceActiveFocus()
@@ -559,6 +568,9 @@ OverlayWindow {
 
     tdTitleField.text = tdTitle
     tdDescField.text = tdDesc
+    // Set, not bound: ticking an option replaces a binding on values.
+    tdCatsAtOpen = QuibbitStore.parseCats(tdCats)
+    tdCatsPicker.values = tdCatsAtOpen.slice()
     tdReminderStored = tdReminder
     tdRemField.text = QuibbitStore.dateTimeText(tdReminderStored)
     tdRepUntilField.text = tdRepeatUntil
@@ -657,7 +669,9 @@ OverlayWindow {
     gdProgress = g ? Number(g.progress || 0) : 0.0
     gdDeadline = g ? String(g.deadline || "").slice(0, 10) : Qt.formatDate(new Date(Date.now() + 30 * 86400000), "yyyy-MM-dd")
     gdStatus = g ? String(g.status || "active") : "active"
-    gdCategory = g ? String(g.category || "Personal") : "Personal"
+    // A new goal starts in the first goals category.
+    gdCategory = g ? String(g.category || "Personal") : String(QuibbitStore.goalCategories[0] || "Personal")
+    gdCategoryAtOpen = gdCategory
     gdColor = g ? String(g.color || "#4f46e5") : "#4f46e5"
     gdLinkedNotes = g ? QuibbitStore.asList(g.linkedNoteIds) : []
     gdTasks = g ? QuibbitStore.asList(g.linkedTasks).map(function(t) { return { id: t.id, title: t.title, completed: t.completed === true } }) : []
@@ -669,6 +683,8 @@ OverlayWindow {
     gdTitleField.text = gdTitle
     gdDescField.text = gdDesc
     gdDeadField.text = gdDeadline
+    // Set, not bound: picking an option replaces a binding on value.
+    goalCategoryPicker.value = gdCategory
     goalEditorOpen = true
     Qt.callLater(function() { gdTitleField.forceActiveFocus() })
   }
@@ -726,6 +742,7 @@ OverlayWindow {
   property string catEditMode: ""       // "" | add | rename
   property string catEditFrom: ""       // the name being renamed
   property bool catArmedDelete: false   // d pressed, y removes
+  property string catRemoveName: ""     // the name d asked about; y removes this one
   readonly property var catNames: QuibbitStore.categoriesFor(catSection)
   readonly property int catSel: CategoryLists.clampIndex(catIndex, catNames.length)
   readonly property string catName: catNames.length > 0 ? String(catNames[catSel]) : ""
@@ -794,16 +811,20 @@ OverlayWindow {
     cancelCategoryEdit()
   }
 
-  // d: ask first; y (or the Remove button) then removes.
+  // d: ask first; y (or the Remove button) then removes. The name is kept
+  // when d is pressed, so a list that reloads in between cannot change it.
   function armCategoryRemove() {
     catEditMode = ""
-    catArmedDelete = catName !== ""
+    catRemoveName = catName
+    catArmedDelete = catRemoveName !== ""
     focusListKeys()
   }
 
-  function removeSelectedCategory() {
+  function removeArmedCategory() {
+    var name = catRemoveName
     catArmedDelete = false
-    if (catName !== "") QuibbitStore.removeCategory(catSection, catName)
+    catRemoveName = ""
+    if (name !== "") QuibbitStore.removeCategory(catSection, name)
   }
 
   // Shift+Up / Shift+Down: the selected name moves and stays selected.
@@ -828,7 +849,7 @@ OverlayWindow {
     if (catArmedDelete) {
       // Shift alone (for Y) is not "another key".
       if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, Qt.Key_CapsLock].indexOf(event.key) >= 0) return false
-      if (event.text === "y" || event.text === "Y") removeSelectedCategory()
+      if (event.text === "y" || event.text === "Y") removeArmedCategory()
       else catArmedDelete = false
       return true
     }
@@ -1618,14 +1639,15 @@ OverlayWindow {
               onClicked: { QuibbitStore.notePageOpen = false; ws.focusListKeys() }
             }
 
+            // value is set by loadNoteDraftFromId, not bound (a pick replaces a binding).
             Dropdown {
+              id: noteCategoryPicker
               width: Style.spacing.dropdownWidth
               showLabel: false
               foreground: ws.fg
               accent: ws.accent
               fontFamily: ws.fontFamily
-              options: CategoryLists.optionsWith(QuibbitStore.noteCategories, ws.noteDraftCategory)
-              value: ws.noteDraftCategory
+              options: CategoryLists.optionsWith(QuibbitStore.noteCategories, ws.noteCategoryAtOpen)
               onChanged: function(v) { ws.noteDraftCategory = v }
             }
 
@@ -2085,15 +2107,16 @@ OverlayWindow {
                 text: QuibbitStore.mediaError
                 color: ws.urgent; font.family: ws.fontFamily; font.pixelSize: Style.font.caption
               }
+              // values is set by openTaskEditor, not bound (a tick replaces a binding).
               MultiSelect {
+                id: tdCatsPicker
                 width: parent.width
                 showLabel: false
                 noSelectionText: "Pick categories"
                 foreground: ws.fg
                 accent: ws.accent
                 fontFamily: ws.fontFamily
-                options: CategoryLists.optionsWith(QuibbitStore.taskCategories, QuibbitStore.parseCats(ws.tdCats))
-                values: QuibbitStore.parseCats(ws.tdCats)
+                options: CategoryLists.optionsWith(QuibbitStore.taskCategories, ws.tdCatsAtOpen)
                 onChanged: function(v) { ws.tdCats = v.join(", ") }
               }
 
@@ -2987,14 +3010,15 @@ OverlayWindow {
               }
 
               // Categories (_kGoalCategories)
+              // value is set by openGoalEditor, not bound (a pick replaces a binding).
               Dropdown {
+                id: goalCategoryPicker
                 width: Style.spacing.dropdownWidth
                 showLabel: false
                 foreground: ws.fg
                 accent: ws.accent
                 fontFamily: ws.fontFamily
-                options: CategoryLists.optionsWith(QuibbitStore.goalCategories, ws.gdCategory)
-                value: ws.gdCategory
+                options: CategoryLists.optionsWith(QuibbitStore.goalCategories, ws.gdCategoryAtOpen)
                 onChanged: function(v) { ws.gdCategory = v }
               }
 
@@ -3231,14 +3255,14 @@ OverlayWindow {
             Text {
               textFormat: Text.PlainText
               anchors.verticalCenter: parent.verticalCenter
-              text: "Remove " + ws.catName + " from the " + ws.catTitles[ws.catSection] + " list? " + ws.catTitles[ws.catSection] + " that have it keep it."
+              text: "Remove " + ws.catRemoveName + " from the " + ws.catTitles[ws.catSection] + " list? " + ws.catTitles[ws.catSection] + " that have it keep it."
               color: ws.fg; font.family: ws.fontFamily; font.pixelSize: Style.font.body
             }
             Button {
               anchors.verticalCenter: parent.verticalCenter
               text: "Remove (y)"
               active: true; foreground: ws.urgent; fontFamily: ws.fontFamily
-              onClicked: { ws.removeSelectedCategory(); ws.focusListKeys() }
+              onClicked: { ws.removeArmedCategory(); ws.focusListKeys() }
             }
             Button {
               anchors.verticalCenter: parent.verticalCenter

@@ -79,3 +79,26 @@ test("a rename may change only the case of its own name", () => {
   assert.equal(lib.nameProblem(["work", "Ideas"], "Work", "work"), "")
   assert.equal(lib.nameProblem(["work", "Ideas"], "ideas", "work"), "There is already a category called Ideas.")
 })
+
+test("a leading # is refused, as the bridge does", () => {
+  assert.equal(lib.nameProblem(["Work"], "#home", null), "The name cannot start with #.")
+  assert.equal(lib.nameProblem(["Work"], "  #home", null), "The name cannot start with #.")
+  assert.equal(lib.nameProblem(["Work"], "home#1", null), "")
+})
+
+// ---- Notes filter after a list edit ----
+
+test("the notes filter follows a rename of its name", () => {
+  assert.equal(lib.filterAfterChange("Work", "Work", "Job"), "Job")
+  assert.equal(lib.filterAfterChange("Ideas", "Work", "Job"), "Ideas")
+  assert.equal(lib.filterAfterChange("", "Work", "Job"), "")
+})
+
+test("the notes filter clears when its name is removed", () => {
+  assert.equal(lib.filterAfterChange("Work", "Work", ""), "")
+  assert.equal(lib.filterAfterChange("Ideas", "Work", ""), "Ideas")
+})
+
+test("the notes filter matches names exactly, as the notes list does", () => {
+  assert.equal(lib.filterAfterChange("work", "Work", "Job"), "work")
+})

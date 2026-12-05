@@ -258,12 +258,18 @@ Singleton {
     enqueue(shellCommand("categories add --json -- " + shQuote(type) + " " + shQuote(name)), "categoriesAndItems")
   }
 
+  // Once a notes name is renamed or removed, the notes filter follows it, so it
+  // is never left on a name the filter row no longer shows.
   function renameCategory(type, oldName, newName) {
-    enqueue(shellCommand("categories rename --json -- " + shQuote(type) + " " + shQuote(oldName) + " " + shQuote(newName)), "categoriesAndItems")
+    enqueue(shellCommand("categories rename --json -- " + shQuote(type) + " " + shQuote(oldName) + " " + shQuote(newName)), "categoriesAndItems", "", function() {
+      if (type === "notes") store.noteCategoryFilter = CategoryLists.filterAfterChange(store.noteCategoryFilter, oldName, newName)
+    })
   }
 
   function removeCategory(type, name) {
-    enqueue(shellCommand("categories remove --json -- " + shQuote(type) + " " + shQuote(name)), "categoriesAndItems")
+    enqueue(shellCommand("categories remove --json -- " + shQuote(type) + " " + shQuote(name)), "categoriesAndItems", "", function() {
+      if (type === "notes") store.noteCategoryFilter = CategoryLists.filterAfterChange(store.noteCategoryFilter, name, "")
+    })
   }
 
   function moveCategory(type, name, index) {
@@ -275,7 +281,7 @@ Singleton {
     enqueue(shellCommand("categories move --json -- " + shQuote(type) + " " + shQuote(name) + " " + String(Number(index) | 0)), "categoriesAndItems")
   }
 
-  property point lastPointer:Qt.point(-1, -1)
+  property point lastPointer: Qt.point(-1, -1)
   // True only when the mouse really moved, so a list that rebuilds under a
   // resting cursor does not steal the keyboard selection.
   function pointerMoved(area, mouse) {
@@ -377,8 +383,9 @@ Singleton {
   }
 
   // ---- Write Queue ----
-  function enqueue(command, refreshKind, tag) {
-    pendingOps.push({ command: command, refresh: refreshKind || "all", tag: tag || "" })
+  // `after` (optional) runs once a category command has answered ok.
+  function enqueue(command, refreshKind, tag, after) {
+    pendingOps.push({ command: command, refresh: refreshKind || "all", tag: tag || "", after: after || null })
     pump()
   }
 
@@ -399,6 +406,8 @@ Singleton {
       actionError = exitCode === 127
         ? "quibbit-bridge not found"
         : (reason !== "" ? reason : "Action failed (exit " + exitCode + ")")
+      // moveCategory already showed its new order; read back what is saved.
+      if (op && op.refresh === "categoriesAndItems") refreshCategories()
     } else {
       actionError = ""
       if (op && op.tag === "shortcutsAdd") {
@@ -413,6 +422,7 @@ Singleton {
         try {
           var cat = JSON.parse(String(stdoutText || ""))
           if (cat && cat.ok === false) actionError = String(cat.error || "The category was not changed")
+          else if (cat && cat.ok === true && typeof op.after === "function") op.after()
         } catch (e) {}
       }
       if (op && op.tag === "noteAdd") {
@@ -547,8 +557,9 @@ Singleton {
     if (fields.priority !== undefined) parts.push("--priority", String(fields.priority || 4))
     if (fields.categoriesText !== undefined) {
       var cats = parseCats(fields.categoriesText)
-      if (cats.length === 0) parts.push("--cat", shQuote(""))
-      else for (var i = 0; i < cats.length; i++) parts.push("--cat", shQuote(cats[i]))
+      // Nothing ticked: the first task category, as a new task gets.
+      if (cats.length === 0) cats = [taskCategories[0]]
+      for (var i = 0; i < cats.length; i++) parts.push("--cat", shQuote(cats[i]))
     }
     if (fields.linkedGoalId !== undefined) parts.push("--goal-id", shQuote(String(fields.linkedGoalId || "")))
     if (fields.contactName !== undefined) parts.push("--contact-name", shQuote(String(fields.contactName || "")))

@@ -213,8 +213,9 @@ three lists sit side by side, each name with the number of items that use it.
 - Renaming also renames the category on every item that has it. Before you
   press `Enter`, the field shows how many items will change.
 - Removing only takes the name off the list. Items that have it keep it.
-- A name can be up to 40 characters, cannot contain a comma, and must differ
-  from the others in its list. Each list keeps at least one name.
+- A name can be up to 40 characters, cannot contain a comma or start with `#`,
+  and must differ from the others in its list. Each list keeps at least one name.
+- A new note, task or goal starts with the first name in its list.
 - The lists are saved in `~/.config/quibbit-bridge/config.json`.
 
 ### Habits with sub-tasks
